@@ -714,3 +714,22 @@ about what is correct, made by the user, and not because a mesh passes.
    centre, so that the tracker walks only cells with flat faces. No crate and no contract changes in (a) to
    (c). Only a candidate that passes comes back to the user, with the exact state fields it needs and a check
    that refuses a C client built against an older header.
+
+## F28 (orchestrator, 2026-12-22): records of W6-15
+
+1. **PR #47 merged (main `0396a207`) as F27 says:** every check green except `tracker-grazing`, red on the
+   grazing test's own assertion. The exit-cap job on the PR tip was queued behind other projects at merge time;
+   the merge rested on its pass at `e922380e` (no mesher or tracker code changed after it). It ran later and
+   passed with the same hashes and estimate (job `20261221-204752-w615-combine-exitcaps`).
+2. **Size of the defect on the mini BEAVRS mesh** (`w615-beavrs-graze.md`): 19,009 of 459,200 lines grazing at
+   a tilt of 1e-6 are lost on non-planar faces, 0 on the planar control; 0 of 2,000,000 ordinary rays. Lattice
+   lines along the axes were not run.
+3. **Neither candidate for the fix passes F27 item 3 yet, and no contract request is made**
+   (`w615-proto-report.md`). The flight line as proposed in W6-14 fails; a repaired rule loses no line of
+   419,987 on the constructed geometries, but loses rays that start on a boundary face of the mesh, is not
+   compiled and has no timing. The cut removes the warp defect in the real tracker at no measured cost in time
+   (memory 1.68 times) but adds losses near the new centre vertex, and shows that today's tracker also loses
+   lines near edges of ordinary tetrahedral meshes (484 of 46,320 on the control). Both would grow `SmrtState`.
+4. **Open from the merge run:** the restore of the validity setting after a failed run is silent; a header with
+   an unknown value is ignored without a note; a doc comment in `graze_accept.rs` still says the file lives in
+   the harness folder.

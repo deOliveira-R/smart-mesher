@@ -1,0 +1,1556 @@
+{
+ "agg": {
+  "c|apex|today": {
+   "lines": 9624,
+   "lost": 5820,
+   "wrong": 0,
+   "chord": 42,
+   "chord2": 0,
+   "repeat": 4268,
+   "allfail": 0,
+   "err": 7.775424748501791e-11
+  },
+  "c|apex|flight1": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 186,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 7.811684632486049e-11
+  },
+  "c|apex|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 6.661338147750939e-16
+  },
+  "c|apex|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 6.661338147750939e-16
+  },
+  "c|apex|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|spoke|today": {
+   "lines": 9410,
+   "lost": 2823,
+   "wrong": 6,
+   "chord": 958,
+   "chord2": 0,
+   "repeat": 1939,
+   "allfail": 0,
+   "err": 2.9382821251644486e-06
+  },
+  "c|spoke|flight1": {
+   "lines": 9410,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 425,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 2.260878151361112e-10
+  },
+  "c|spoke|flight2": {
+   "lines": 9410,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|spoke|flight2x": {
+   "lines": 9410,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|spoke|_skipped": {
+   "n": 214,
+   "gen_none": 0
+  },
+  "c|triplane|today": {
+   "lines": 9594,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 5689,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 1.923274094650651e-06
+  },
+  "c|triplane|flight1": {
+   "lines": 9594,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|triplane|flight2": {
+   "lines": 9594,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|triplane|flight2x": {
+   "lines": 9594,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|triplane|_skipped": {
+   "n": 0,
+   "gen_none": 30
+  },
+  "c|parallel|today": {
+   "lines": 9381,
+   "lost": 1350,
+   "wrong": 0,
+   "chord": 161,
+   "chord2": 0,
+   "repeat": 1350,
+   "allfail": 0,
+   "err": 5.41868172511048e-12
+  },
+  "c|parallel|flight1": {
+   "lines": 9381,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|parallel|flight2": {
+   "lines": 9381,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|parallel|flight2x": {
+   "lines": 9381,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|parallel|_skipped": {
+   "n": 243,
+   "gen_none": 0
+  },
+  "c|touch|today": {
+   "lines": 9624,
+   "lost": 6774,
+   "wrong": 0,
+   "chord": 18,
+   "chord2": 0,
+   "repeat": 4959,
+   "allfail": 0,
+   "err": 2.1940227412642344e-12
+  },
+  "c|touch|flight1": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 190,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 1.3633538742396922e-12
+  },
+  "c|touch|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|touch|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|touch|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|edge|today": {
+   "lines": 9624,
+   "lost": 4031,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 5.1958437552457326e-14
+  },
+  "c|edge|flight1": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|edge|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|edge|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|edge|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|start_apex|today": {
+   "lines": 9624,
+   "lost": 8185,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 4056,
+   "allfail": 4056,
+   "err": 2.9753977059954195e-14
+  },
+  "c|start_apex|flight1": {
+   "lines": 9624,
+   "lost": 8185,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|start_apex|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|start_apex|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|start_apex|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|start_spoke|today": {
+   "lines": 9381,
+   "lost": 221,
+   "wrong": 405,
+   "chord": 1654,
+   "chord2": 76,
+   "repeat": 94,
+   "allfail": 1558,
+   "err": 3.994739679056282e-07
+  },
+  "c|start_spoke|flight1": {
+   "lines": 9381,
+   "lost": 89,
+   "wrong": 474,
+   "chord": 1543,
+   "chord2": 0,
+   "repeat": 2,
+   "allfail": 347,
+   "err": 4.980873491433613e-10
+  },
+  "c|start_spoke|flight2": {
+   "lines": 9381,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|start_spoke|flight2x": {
+   "lines": 9381,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|start_spoke|_skipped": {
+   "n": 243,
+   "gen_none": 0
+  },
+  "c|start_edge|today": {
+   "lines": 9624,
+   "lost": 9624,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 0.0
+  },
+  "c|start_edge|flight1": {
+   "lines": 9624,
+   "lost": 9624,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 0.0
+  },
+  "c|start_edge|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|start_edge|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|start_edge|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|limit|today": {
+   "lines": 9624,
+   "lost": 6766,
+   "wrong": 0,
+   "chord": 55,
+   "chord2": 2,
+   "repeat": 5581,
+   "allfail": 0,
+   "err": 3.786970736996409e-12
+  },
+  "c|limit|flight1": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 246,
+   "chord2": 0,
+   "repeat": 3,
+   "allfail": 0,
+   "err": 5.048295115273049e-12
+  },
+  "c|limit|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|limit|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.881784197001252e-16
+  },
+  "c|limit|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "c|scatter|today": {
+   "lines": 9624,
+   "lost": 3457,
+   "wrong": 8,
+   "chord": 190,
+   "chord2": 0,
+   "repeat": 2588,
+   "allfail": 0,
+   "err": 8.257339256800833e-12
+  },
+  "c|scatter|flight1": {
+   "lines": 9624,
+   "lost": 2136,
+   "wrong": 24,
+   "chord": 354,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 8.257283745649602e-12
+  },
+  "c|scatter|flight2": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|scatter|flight2x": {
+   "lines": 9624,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 4.440892098500626e-16
+  },
+  "c|scatter|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  }
+ },
+ "cases": {
+  "c|0.00775|origin|today": {
+   "lines": 13176,
+   "lost": 5973,
+   "wrong": 4,
+   "chord": 1005,
+   "chord2": 11,
+   "repeat": 3076,
+   "allfail": 665
+  },
+  "c|0.00775|origin|flight1": {
+   "lines": 13176,
+   "lost": 2374,
+   "wrong": 5,
+   "chord": 479,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 46
+  },
+  "c|0.00775|origin|flight2": {
+   "lines": 13176,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.00775|origin|flight2x": {
+   "lines": 13176,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.00775|offset|today": {
+   "lines": 13156,
+   "lost": 5578,
+   "wrong": 64,
+   "chord": 1050,
+   "chord2": 0,
+   "repeat": 2698,
+   "allfail": 563
+  },
+  "c|0.00775|offset|flight1": {
+   "lines": 13156,
+   "lost": 2394,
+   "wrong": 63,
+   "chord": 341,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 39
+  },
+  "c|0.00775|offset|flight2": {
+   "lines": 13156,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.00775|offset|flight2x": {
+   "lines": 13156,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.02|origin|today": {
+   "lines": 13150,
+   "lost": 6148,
+   "wrong": 10,
+   "chord": 1025,
+   "chord2": 29,
+   "repeat": 3157,
+   "allfail": 723
+  },
+  "c|0.02|origin|flight1": {
+   "lines": 13150,
+   "lost": 2432,
+   "wrong": 9,
+   "chord": 461,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 48
+  },
+  "c|0.02|origin|flight2": {
+   "lines": 13150,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.02|origin|flight2x": {
+   "lines": 13150,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.02|offset|today": {
+   "lines": 13142,
+   "lost": 5755,
+   "wrong": 74,
+   "chord": 1057,
+   "chord2": 0,
+   "repeat": 2790,
+   "allfail": 613
+  },
+  "c|0.02|offset|flight1": {
+   "lines": 13142,
+   "lost": 2462,
+   "wrong": 79,
+   "chord": 277,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 40
+  },
+  "c|0.02|offset|flight2": {
+   "lines": 13142,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.02|offset|flight2x": {
+   "lines": 13142,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.05|origin|today": {
+   "lines": 13156,
+   "lost": 6408,
+   "wrong": 9,
+   "chord": 1085,
+   "chord2": 11,
+   "repeat": 3401,
+   "allfail": 745
+  },
+  "c|0.05|origin|flight1": {
+   "lines": 13156,
+   "lost": 2507,
+   "wrong": 17,
+   "chord": 387,
+   "chord2": 0,
+   "repeat": 1,
+   "allfail": 49
+  },
+  "c|0.05|origin|flight2": {
+   "lines": 13156,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.05|origin|flight2x": {
+   "lines": 13156,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.05|offset|today": {
+   "lines": 13118,
+   "lost": 6048,
+   "wrong": 112,
+   "chord": 1184,
+   "chord2": 0,
+   "repeat": 2923,
+   "allfail": 686
+  },
+  "c|0.05|offset|flight1": {
+   "lines": 13118,
+   "lost": 2543,
+   "wrong": 120,
+   "chord": 366,
+   "chord2": 0,
+   "repeat": 1,
+   "allfail": 56
+  },
+  "c|0.05|offset|flight2": {
+   "lines": 13118,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.05|offset|flight2x": {
+   "lines": 13118,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.2|origin|today": {
+   "lines": 13116,
+   "lost": 6712,
+   "wrong": 30,
+   "chord": 1130,
+   "chord2": 27,
+   "repeat": 3583,
+   "allfail": 831
+  },
+  "c|0.2|origin|flight1": {
+   "lines": 13116,
+   "lost": 2688,
+   "wrong": 60,
+   "chord": 319,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 29
+  },
+  "c|0.2|origin|flight2": {
+   "lines": 13116,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.2|origin|flight2x": {
+   "lines": 13116,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.2|offset|today": {
+   "lines": 13120,
+   "lost": 6429,
+   "wrong": 116,
+   "chord": 1231,
+   "chord2": 0,
+   "repeat": 3207,
+   "allfail": 788
+  },
+  "c|0.2|offset|flight1": {
+   "lines": 13120,
+   "lost": 2634,
+   "wrong": 145,
+   "chord": 314,
+   "chord2": 0,
+   "repeat": 3,
+   "allfail": 40
+  },
+  "c|0.2|offset|flight2": {
+   "lines": 13120,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  },
+  "c|0.2|offset|flight2x": {
+   "lines": 13120,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0
+  }
+ },
+ "firsts": {
+  "c|apex|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "apex",
+   "i": 50,
+   "P0": [
+    0.16802831495748932,
+    -0.4728751572359112,
+    -0.0018323903681763795
+   ],
+   "d": [
+    0.5745729948919428,
+    0.8184471975922981,
+    0.0031714813916115477
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 3,
+    "ref": [
+     [
+      3,
+      1.44798
+     ]
+    ],
+    "trk": [
+     [
+      3,
+      0.577771
+     ]
+    ]
+   }
+  },
+  "c|spoke|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "spoke",
+   "i": 8,
+   "P0": [
+    0.300667240516133,
+    -0.39866551051081234,
+    -0.0030896386573992553
+   ],
+   "d": [
+    0.4472028593023144,
+    0.8944056996315332,
+    0.0069316014355971355
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 3,
+    "ref": [
+     [
+      3,
+      1.56379
+     ]
+    ],
+    "trk": [
+     [
+      3,
+      0.445732
+     ]
+    ]
+   }
+  },
+  "c|spoke|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "spoke",
+   "i": 17,
+   "P0": [
+    0.6712652623145177,
+    -0.3421725187691145,
+    -1.0944441909966875e-05
+   ],
+   "d": [
+    -0.4475878038227345,
+    0.8942399885103793,
+    2.860240688827841e-05
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 8.215650382226158e-15,
+    "info": null,
+    "start": 0,
+    "ref": [
+     [
+      0,
+      1.49974
+     ],
+     [
+      1,
+      0.00116879
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      1.49974
+     ],
+     [
+      1,
+      0.00116879
+     ]
+    ]
+   }
+  },
+  "c|triplane|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "triplane",
+   "i": 3,
+   "P0": [
+    0.5616651112469279,
+    -0.16210325722697616,
+    -0.00014446123615924193
+   ],
+   "d": [
+    -0.34774553485904747,
+    0.9375884898779658,
+    0.0009309317646960812
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 8.604228440844963e-15,
+    "info": null,
+    "start": 0,
+    "ref": [
+     [
+      0,
+      0.803847
+     ],
+     [
+      3,
+      0.435613
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      0.803847
+     ],
+     [
+      3,
+      0.435613
+     ]
+    ]
+   }
+  },
+  "c|parallel|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "parallel",
+   "i": 27,
+   "P0": [
+    0.8099808435278273,
+    -0.4516027442537701,
+    -0.0018121520816775736
+   ],
+   "d": [
+    -0.5659106271871847,
+    0.8244599547882886,
+    0.0033083208883526445
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 0,
+    "ref": [
+     [
+      0,
+      0.547756
+     ],
+     [
+      3,
+      2.37792e-08
+     ],
+     [
+      0,
+      0.883532
+     ],
+     [
+      1,
+      0.329383
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      0.547756
+     ],
+     [
+      3,
+      2.37792e-08
+     ]
+    ]
+   }
+  },
+  "c|touch|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "touch",
+   "i": 0,
+   "P0": [
+    -0.08384396351381801,
+    0.4024623530436781,
+    -0.0016537726712720433
+   ],
+   "d": [
+    -0.7188316232081181,
+    -0.6951783493549103,
+    0.002856582602394092
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 2,
+    "ref": [
+     [
+      2,
+      1.27451
+     ]
+    ],
+    "trk": [
+     [
+      2,
+      0.578934
+     ]
+    ]
+   }
+  },
+  "c|touch|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "touch",
+   "i": 186,
+   "P0": [
+    0.49379527018820224,
+    0.5818275754108536,
+    0.00225456984094154
+   ],
+   "d": [
+    0.010663520794969699,
+    -0.9999356358246931,
+    -0.003874729941806401
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 3.1086244689504383e-15,
+    "info": null,
+    "start": 0,
+    "ref": [
+     [
+      0,
+      1.58193
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      1.58193
+     ]
+    ]
+   }
+  },
+  "c|edge|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "edge",
+   "i": 1,
+   "P0": [
+    0.5388229365146093,
+    -0.5796980767995141,
+    -0.4703887522902622
+   ],
+   "d": [
+    -0.7531340703117961,
+    0.02253713933925129,
+    0.6574809118795689
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 3,
+    "ref": [
+     [
+      3,
+      0.715441
+     ],
+     [
+      1,
+      1.32778
+     ]
+    ],
+    "trk": [
+     [
+      3,
+      0.715441
+     ]
+    ]
+   }
+  },
+  "c|start_apex|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_apex",
+   "i": 177,
+   "P0": [
+    0.5,
+    0.0,
+    0.0
+   ],
+   "d": [
+    -0.39485342313869654,
+    -0.9187372307581382,
+    -0.0035602042807899707
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 0,
+    "ref": [
+     [
+      3,
+      1.08845
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "c|start_apex|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_apex",
+   "i": 177,
+   "P0": [
+    0.5,
+    0.0,
+    0.0
+   ],
+   "d": [
+    -0.39485342313869654,
+    -0.9187372307581382,
+    -0.0035602042807899707
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 0,
+    "ref": [
+     [
+      3,
+      1.08845
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "c|start_spoke|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_spoke",
+   "i": 0,
+   "P0": [
+    -0.8912256976136916,
+    0.7824513952273832,
+    -0.00606399831301222
+   ],
+   "d": [
+    0.44720282354609914,
+    -0.8944057171747145,
+    0.006931644651983581
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 3.2809110983578194e-10,
+    "info": null,
+    "start": 1,
+    "ref": [
+     [
+      1,
+      1.99289
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      1.99289
+     ]
+    ]
+   }
+  },
+  "c|start_spoke|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_spoke",
+   "i": 0,
+   "P0": [
+    -0.8912256976136916,
+    0.7824513952273832,
+    -0.00606399831301222
+   ],
+   "d": [
+    0.44720282354609914,
+    -0.8944057171747145,
+    0.006931644651983581
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 3.28090887791177e-10,
+    "info": null,
+    "start": 1,
+    "ref": [
+     [
+      1,
+      1.99289
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      1.99289
+     ]
+    ]
+   }
+  },
+  "c|start_edge|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_edge",
+   "i": 0,
+   "P0": [
+    0.0,
+    -0.29240795762061045,
+    0.0
+   ],
+   "d": [
+    -0.7071067957563519,
+    -2.5138472535352336e-08,
+    -0.7071067666167423
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 1,
+    "ref": [
+     [
+      2,
+      1.41421
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "c|start_edge|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "start_edge",
+   "i": 0,
+   "P0": [
+    0.0,
+    -0.29240795762061045,
+    0.0
+   ],
+   "d": [
+    -0.7071067957563519,
+    -2.5138472535352336e-08,
+    -0.7071067666167423
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": 0,
+    "ref": [
+     [
+      2,
+      1.41421
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "c|limit|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "limit",
+   "i": 82,
+   "P0": [
+    0.15606156780729408,
+    0.41198560559310576,
+    -0.0015964454061736153
+   ],
+   "d": [
+    -0.8468649542673754,
+    -0.5318040076718901,
+    0.0020607420587189424
+   ],
+   "limits": [
+    0.7746944356370523,
+    0.774694441054719
+   ],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 3,
+    "ref": [
+     [
+      3,
+      0.184282
+     ],
+     [
+      2,
+      1.18083
+     ]
+    ],
+    "trk": [
+     [
+      3,
+      0.184282
+     ],
+     [
+      2,
+      0.590413
+     ]
+    ]
+   }
+  },
+  "c|limit|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "limit",
+   "i": 34,
+   "P0": [
+    0.6734009186465504,
+    0.45262030863131375,
+    0.005358389158191116
+   ],
+   "d": [
+    -0.3577279090137867,
+    -0.933760431303665,
+    -0.011054412884334426
+   ],
+   "limits": [
+    0.48472851649902143,
+    0.484732584764962
+   ],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 1.9984014443252818e-15,
+    "info": null,
+    "start": 0,
+    "ref": [
+     [
+      0,
+      0.484729
+     ],
+     [
+      3,
+      1.07094
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      0.484729
+     ],
+     [
+      3,
+      1.07094
+     ]
+    ]
+   }
+  },
+  "c|scatter|today": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "scatter",
+   "i": 29,
+   "P0": [
+    -0.8525691053775886,
+    0.6230429573224079,
+    -0.42316892252726407
+   ],
+   "d": [
+    0.16762269565474736,
+    -0.1440779345084434,
+    0.9752662101648025
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": false,
+    "err": 0.0,
+    "info": "lost:NoExit",
+    "start": null,
+    "ref": [
+     [
+      2,
+      0.229961
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "c|scatter|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 1,
+   "kind": "scatter",
+   "i": 26,
+   "P0": [
+    -0.6177046228122403,
+    -0.3176937233467224,
+    0.721927379981207
+   ],
+   "d": [
+    -0.054705228172363875,
+    0.004781672926456154,
+    -0.9984910984153209
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 2.6645352591003757e-15,
+    "info": null,
+    "start": null,
+    "ref": [
+     [
+      1,
+      0.674064
+     ],
+     [
+      0,
+      1.02578
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.674064
+     ],
+     [
+      0,
+      1.02578
+     ]
+    ]
+   }
+  },
+  "c|apex|flight1": {
+   "case": "c/0.00775/origin",
+   "seed": 2,
+   "kind": "apex",
+   "i": 133,
+   "P0": [
+    0.4714092479911621,
+    -0.32348138177598285,
+    -0.0010427433893775994
+   ],
+   "d": [
+    0.08804086988686102,
+    0.9961116879667152,
+    0.0032109695834932677
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 8.43769498715119e-15,
+    "info": null,
+    "start": 3,
+    "ref": [
+     [
+      3,
+      1.32865
+     ]
+    ],
+    "trk": [
+     [
+      3,
+      1.32865
+     ]
+    ]
+   }
+  }
+ },
+ "args": {
+  "quick": false,
+  "full": false,
+  "geoms": "c",
+  "warps": "0.00775,0.02,0.05,0.2",
+  "offsets": "origin,offset",
+  "seeds": "1,2,3",
+  "n": 4000,
+  "rules": "today,flight1,flight2,flight2x",
+  "jobs": 9,
+  "kinds": "apex,spoke,triplane,parallel,touch,edge,start_apex,start_spoke,start_edge,limit,scatter",
+  "out": "results/c-all.json"
+ }
+}

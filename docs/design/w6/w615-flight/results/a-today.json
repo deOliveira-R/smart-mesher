@@ -1,0 +1,590 @@
+{
+ "agg": {
+  "a|apex|today": {
+   "lines": 11736,
+   "lost": 9444,
+   "wrong": 0,
+   "chord": 52,
+   "chord2": 0,
+   "repeat": 7318,
+   "allfail": 0,
+   "err": 8.741674051293558e-12
+  },
+  "a|apex|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "a|spoke|today": {
+   "lines": 11499,
+   "lost": 3597,
+   "wrong": 13,
+   "chord": 1496,
+   "chord2": 0,
+   "repeat": 2442,
+   "allfail": 0,
+   "err": 1.8239284997991016e-06
+  },
+  "a|spoke|_skipped": {
+   "n": 237,
+   "gen_none": 0
+  },
+  "a|triplane|today": {
+   "lines": 11700,
+   "lost": 0,
+   "wrong": 0,
+   "chord": 8052,
+   "chord2": 0,
+   "repeat": 0,
+   "allfail": 0,
+   "err": 1.308054034976358e-06
+  },
+  "a|triplane|_skipped": {
+   "n": 0,
+   "gen_none": 36
+  },
+  "a|parallel|today": {
+   "lines": 11424,
+   "lost": 1857,
+   "wrong": 0,
+   "chord": 165,
+   "chord2": 0,
+   "repeat": 1857,
+   "allfail": 0,
+   "err": 7.979727989493313e-12
+  },
+  "a|parallel|_skipped": {
+   "n": 312,
+   "gen_none": 0
+  },
+  "a|touch|today": {
+   "lines": 11736,
+   "lost": 10651,
+   "wrong": 0,
+   "chord": 17,
+   "chord2": 0,
+   "repeat": 8189,
+   "allfail": 0,
+   "err": 2.900835127661594e-11
+  },
+  "a|touch|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "a|start_apex|today": {
+   "lines": 11736,
+   "lost": 10308,
+   "wrong": 0,
+   "chord": 0,
+   "chord2": 0,
+   "repeat": 5122,
+   "allfail": 5122,
+   "err": 1.1324274851176597e-14
+  },
+  "a|start_apex|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "a|start_spoke|today": {
+   "lines": 11412,
+   "lost": 305,
+   "wrong": 813,
+   "chord": 3115,
+   "chord2": 90,
+   "repeat": 117,
+   "allfail": 3133,
+   "err": 7.710045107911512e-07
+  },
+  "a|start_spoke|_skipped": {
+   "n": 324,
+   "gen_none": 0
+  },
+  "a|limit|today": {
+   "lines": 11736,
+   "lost": 10011,
+   "wrong": 0,
+   "chord": 30,
+   "chord2": 1,
+   "repeat": 8462,
+   "allfail": 0,
+   "err": 8.723466393689705e-12
+  },
+  "a|limit|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  },
+  "a|scatter|today": {
+   "lines": 11736,
+   "lost": 4325,
+   "wrong": 16,
+   "chord": 230,
+   "chord2": 0,
+   "repeat": 3232,
+   "allfail": 0,
+   "err": 2.10044204251858e-11
+  },
+  "a|scatter|_skipped": {
+   "n": 0,
+   "gen_none": 0
+  }
+ },
+ "cases": {
+  "a|0.00775|origin|today": {
+   "lines": 13160,
+   "lost": 6024,
+   "wrong": 21,
+   "chord": 1669,
+   "chord2": 24,
+   "repeat": 4668,
+   "allfail": 1012
+  },
+  "a|0.00775|offset|today": {
+   "lines": 13086,
+   "lost": 5253,
+   "wrong": 113,
+   "chord": 1388,
+   "chord2": 1,
+   "repeat": 3522,
+   "allfail": 802
+  },
+  "a|0.02|origin|today": {
+   "lines": 13122,
+   "lost": 6320,
+   "wrong": 20,
+   "chord": 1767,
+   "chord2": 34,
+   "repeat": 5007,
+   "allfail": 1055
+  },
+  "a|0.02|offset|today": {
+   "lines": 13061,
+   "lost": 5986,
+   "wrong": 167,
+   "chord": 1422,
+   "chord2": 0,
+   "repeat": 3960,
+   "allfail": 931
+  },
+  "a|0.05|origin|today": {
+   "lines": 13100,
+   "lost": 6641,
+   "wrong": 26,
+   "chord": 1786,
+   "chord2": 17,
+   "repeat": 5320,
+   "allfail": 1139
+  },
+  "a|0.05|offset|today": {
+   "lines": 13053,
+   "lost": 6377,
+   "wrong": 200,
+   "chord": 1534,
+   "chord2": 0,
+   "repeat": 4233,
+   "allfail": 977
+  },
+  "a|0.2|origin|today": {
+   "lines": 13070,
+   "lost": 7052,
+   "wrong": 62,
+   "chord": 1889,
+   "chord2": 15,
+   "repeat": 5572,
+   "allfail": 1221
+  },
+  "a|0.2|offset|today": {
+   "lines": 13063,
+   "lost": 6845,
+   "wrong": 233,
+   "chord": 1702,
+   "chord2": 0,
+   "repeat": 4457,
+   "allfail": 1118
+  }
+ },
+ "firsts": {
+  "a|apex|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "apex",
+   "i": 50,
+   "P0": [
+    0.4497510088069839,
+    0.5726954437493993,
+    2.483821315575049e-05
+   ],
+   "d": [
+    -0.6176313519039575,
+    -0.7864677437643709,
+    -3.4109671506814904e-05
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 0,
+    "ref": [
+     [
+      0,
+      1.99969
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      0.728187
+     ]
+    ]
+   }
+  },
+  "a|spoke|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "spoke",
+   "i": 0,
+   "P0": [
+    0.3883989599392985,
+    -0.38839896021569154,
+    0.0030100929293612115
+   ],
+   "d": [
+    -0.7070961635168588,
+    0.7070961640200436,
+    -0.005479997069284582
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 7.600831075649239e-11,
+    "info": null,
+    "start": 1,
+    "ref": [
+     [
+      1,
+      0.549287
+     ],
+     [
+      0,
+      1.41423
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.549287
+     ],
+     [
+      0,
+      1.41423
+     ]
+    ]
+   }
+  },
+  "a|triplane|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "triplane",
+   "i": 1,
+   "P0": [
+    0.6486189886909178,
+    0.24152426323695486,
+    0.001871818144772489
+   ],
+   "d": [
+    0.24286093128134298,
+    -0.9700319847321466,
+    -0.007517755899971101
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 4.461309099923483e-11,
+    "info": null,
+    "start": 1,
+    "ref": [
+     [
+      1,
+      0.63663
+     ],
+     [
+      0,
+      0.64325
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.63663
+     ],
+     [
+      0,
+      0.64325
+     ]
+    ]
+   }
+  },
+  "a|parallel|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "parallel",
+   "i": 30,
+   "P0": [
+    -0.01611659143310793,
+    0.31716634718118525,
+    2.0943228346606404e-06
+   ],
+   "d": [
+    0.05074884047502827,
+    -0.9987114473895599,
+    -6.594727804376656e-06
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 1,
+    "ref": [
+     [
+      1,
+      0.317576
+     ],
+     [
+      0,
+      7.83762e-09
+     ],
+     [
+      1,
+      1.00129
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.317576
+     ],
+     [
+      0,
+      7.83763e-09
+     ]
+    ]
+   }
+  },
+  "a|touch|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "touch",
+   "i": 125,
+   "P0": [
+    -0.3189708564078272,
+    0.30558963102385084,
+    -5.040756673047342e-09
+   ],
+   "d": [
+    0.7220908508409349,
+    -0.6917982387458171,
+    1.1411338063653757e-08
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 1,
+    "ref": [
+     [
+      1,
+      1.8266
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.441732
+     ]
+    ]
+   }
+  },
+  "a|start_apex|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "start_apex",
+   "i": 0,
+   "P0": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "d": [
+    0.054247260875195304,
+    0.9985275332637292,
+    1.3382464690845911e-06
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 0,
+    "ref": [
+     [
+      0,
+      1.00147
+     ]
+    ],
+    "trk": []
+   }
+  },
+  "a|start_spoke|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "start_spoke",
+   "i": 0,
+   "P0": [
+    -0.18988086410223684,
+    -0.18988086410223684,
+    0.0014715766967923355
+   ],
+   "d": [
+    0.707096286644921,
+    0.7070960443969388,
+    -0.00547954479551339
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": false,
+    "wrong": false,
+    "chord": true,
+    "repeat": false,
+    "err": 8.043565813409259e-14,
+    "info": null,
+    "start": 0,
+    "ref": [
+     [
+      1,
+      0.268547
+     ],
+     [
+      0,
+      1.41422
+     ]
+    ],
+    "trk": [
+     [
+      1,
+      0.268547
+     ],
+     [
+      0,
+      1.41422
+     ]
+    ]
+   }
+  },
+  "a|limit|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "limit",
+   "i": 25,
+   "P0": [
+    0.061060934343124235,
+    0.4906048341851806,
+    8.470862033181931e-08
+   ],
+   "d": [
+    -0.12350760681506502,
+    -0.9923436254941057,
+    -1.7133964762147558e-07
+   ],
+   "limits": [
+    0.4943900698715958,
+    0.49439624063562354
+   ],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": 0,
+    "ref": [
+     [
+      0,
+      1.50211
+     ]
+    ],
+    "trk": [
+     [
+      0,
+      0.49439
+     ]
+    ]
+   }
+  },
+  "a|scatter|today": {
+   "case": "a/0.00775/origin",
+   "seed": 1,
+   "kind": "scatter",
+   "i": 2,
+   "P0": [
+    -0.637745394681428,
+    -0.2408611172356836,
+    -0.6318382310370894
+   ],
+   "d": [
+    0.377188356890305,
+    -0.1896337446735754,
+    0.9065141953149267
+   ],
+   "limits": [],
+   "judgement": {
+    "lost": true,
+    "wrong": false,
+    "chord": false,
+    "repeat": true,
+    "err": 0.0,
+    "info": "cap",
+    "start": null,
+    "ref": [
+     [
+      1,
+      0.747033
+     ]
+    ],
+    "trk": []
+   }
+  }
+ },
+ "args": {
+  "quick": false,
+  "full": false,
+  "geoms": "a",
+  "warps": "0.00775,0.02,0.05,0.2",
+  "offsets": "origin,offset",
+  "seeds": "1,2,3",
+  "n": 4000,
+  "rules": "today",
+  "jobs": 9,
+  "kinds": "apex,spoke,triplane,parallel,touch,edge,start_apex,start_spoke,start_edge,limit,scatter",
+  "out": "results/a-today.json"
+ }
+}
