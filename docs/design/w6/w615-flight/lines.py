@@ -447,7 +447,9 @@ def gen_touch(M, r, where, case_, how):
             c0 = locate_exact(M, of)
         except ArithmeticError:
             continue
-        if (before == NONE, after == NONE) != (case_ in ("graze", "cross"), case_ != "cross"):
+        # outside (just before q, just after q): a touch keeps the side, a crossing enters
+        want = {"inside": (False, False), "enter": (False, False), "graze": (True, True), "cross": (True, False)}[case_]
+        if (before == NONE, after == NONE) != want:
             continue
         if (case_ == "inside") != (c0 != NONE):
             continue
