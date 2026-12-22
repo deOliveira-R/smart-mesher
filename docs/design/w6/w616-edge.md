@@ -2,9 +2,9 @@
 
 Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
 (Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`. Every number below is from cloud
-job `20261222-113823-w616-edge-rev5` (the whole of `run.sh` at commit `0cbb08dc`, exit 0, gce c3d-standard-8) unless a
-line says otherwise. Every row the earlier job `20261222-080048-w616-edge-rev3b` printed from the Rust harness is
-reproduced identically, and so is every class count of its classifier.
+job `20261222-140354-w616-edge-rev6` (the whole of `run.sh` at commit `67c174e0`, exit 0, gce c3d-standard-8) unless a
+line says otherwise. Every row the previous job `20261222-113823-w616-edge-rev5` printed from the Rust harness and every
+line of its classifier outputs is reproduced identically (the classifier rows have one field appended).
 
 | stage | content | state |
 |---|---|---|
@@ -15,33 +15,41 @@ reproduced identically, and so is every class count of its classifier.
 | 5 | second cause (lines in flight along a face, after review): stratum, class, variants, red tests; cloud-run | done |
 | 6 | second review: large coordinates and lines along edges (section 5d), class test extended, 7b restated; cloud-run | done |
 | 7 | third review: tilts 1e-12 and 1e-13, lines through a vertex, a shifted mesh, isotropic lines at 1e4, near-parallel faces measured, class test for failing lines, flight2x against two references; cloud-run | done |
+| 8 | fourth review: generic rays on meshes with small coordinates (5b), near-face starts at large coordinates (5f), the review's lines, the traces of 3 and 5c printed by the one command; cloud-run | done |
 
 ## Verdict
 
-There are **two causes**.
+There are **two causes**. They are two different wrong decisions; whether a ray needs a start near a face to meet them
+is a separate question (item 4).
 
 1. **The START** (all the failures of `w615-cut.md`). `locate` can put a ray that starts within `tol.linear` (1e-6) of
    a face, edge or vertex into a tetrahedron the line never crosses. The walk then starts from a cell that is not the
    line's: it is lost, or ends with a wrong length, or ends with the right length after booking a chord in a wrong cell.
    This one has nothing to do with the warp defect (the line rebuilt from the rounded crossing point).
-2. **The walk IN FLIGHT skips the true exit face** (`walk.rs` `exit_convex`). A face with `0 < n.d <= GRAZE_COS` (1e-9)
+2. **The walk SKIPS the true exit face** (`walk.rs` `exit_convex`). A face with `0 < n.d <= GRAZE_COS` (1e-9)
    and `slack <= tol` is not taken as an exit. A line that runs along a face or an edge at such a direction cosine walks
    on in the wrong tetrahedron. The result is a chord booked in the wrong cell, a chord sum off by more than 1e-9, or,
    when the excess passes the ABSOLUTE `tol`, **a LOST line**: on the 6x6x4 grid times 1e4, 1,832 of 30,000 lines aimed
    along faces and 8,132 to 9,410 of 30,000 aimed along edges are lost; times 1e3, 23 and 25 of 30,000 along edges
    (recovery off). With the default recovery fewer are lost, not none (section 5d). Lines aimed through a VERTEX do the
    same (section 5e): 579 of 1,000 lost at 1e4 (vertex-edge, tilt 9.9e-10), and sums off at 1e4 down to a tilt of 1e-13.
+   It acts on lines that start far from every face (5c to 5e) and also at STEP 0 from a start beside a face in the right
+   cell (5f).
 3. **For cause 2 the rebuild takes part.** The skip is what goes wrong, but on lines along an edge the rebuilt point
    also lands exactly on, or past, the next near-parallel plane (float slack 0 or negative), which a narrower skip then
    still skips (section 7b). Keeping the original line alone cures nothing; together with the narrower skip it is still
    only a partial cure.
-4. "No line that starts clear of every face went wrong" (0 of 2,200,000 aimed lines of section 5b and 0 of 8,000,000
-   generic rays) holds for **the strata that were run**, and says little about the band where the skip does damage: a
-   direction whose `n.d` to a face lies between rounding (about 1e-16) and 1e-9. Measured (section 5b): none of those
-   lines walked a cell with a face in that band. Ten of the 110 aimed strata ("edge, parallel", 200,000 lines) are
-   EXACTLY parallel to an edge, hence parallel to every face holding it (`abs(n.d) <= 3.1e-16` over the 330 interior
-   edges), and none of them failed: at `n.d` of rounding size the skip is harmless, because the overshoot is `n.d` times
-   the chord.
+4. **Ordinary rays with no chosen structure ARE lost when the cells are small against `tol`** (section 5b): isotropic
+   rays from uniform starts, 2,000,000 per mesh: on the 6x6x4 grid with coordinates times 1e-3, 11 lost and 12 sums off;
+   times 1e-4, 813 and 1,243; on the 162,000-tetrahedron grid times 1e-2 (cells of 3.3e-4 model units), 11 lost. All are
+   starts within `2 tol` of a face. "0 generic rays lost" holds only for the meshes it was first run on (coordinates times
+   1 and 100), and is **not** "a real calculation does not meet this": `tol` is absolute, so it depends on the units of
+   the model. For lines that start clear of every face, "none went wrong" (0 of 2,200,000 aimed lines of section 5b) holds
+   for **the strata that were run**, and says little about the band where the skip does damage: a direction whose `n.d` to
+   a face lies between rounding (about 1e-16) and 1e-9. Measured (section 5b): none of those lines walked a cell with a
+   face in that band. Ten of the 110 aimed strata ("edge, parallel", 200,000 lines) are EXACTLY parallel to an edge, hence
+   parallel to every face holding it (`abs(n.d) <= 3.1e-16` over the 330 interior edges), and none of them failed: at
+   `n.d` of rounding size the skip is harmless, because the overshoot is `n.d` times the chord.
 5. **The flight-line rule does not run on a planar mesh as ruled.** Forced on in every cell it loses no line of the
    in-flight class, and its chord sums agree to 3.6e-12 with the exact length of the line it keeps. But it keeps that
    line as two floats, `o` and `fl(o + d)`, which is not quite the true line: at coordinates times 1e4 the sum is off by
@@ -50,27 +58,31 @@ There are **two causes**.
    the grazing class. For the start class it cures the failing lines of the control that start on a point, but not those
    that start on the hull, not all random near starts, and it LOSES about 4 in 10 of the control's hull starts that are
    right today.
-6. **No change tried is clean on every set.** The start rule of section 7 cures the start class alone. For the in-flight
-   class, "skip a grazing face only if it is the entry face" cures every dumped in-flight line (all the strata of
-   sections 5c to 5e) but loses 7 lines of the control that are right today; "skip if entry, or slack <= 0" (the earlier
-   proposal) is only a partial cure and, at coordinates times 100 and up, makes lines wrong that are right today.
+6. **No change tried is clean on every set.** The start rule of section 7 cures the start class on the control, the near
+   starts and the generic rays, and breaks no right line there. **It is not clean elsewhere:** on starts beside a face it
+   turns right lines into lost or wrong ones, 1 of 16,000 at scale 1 already, 155 and 227 of 16,000 at coordinates times
+   1e4 (section 7). For the skip, "skip a grazing face only if it is the entry face" cures every dumped line that fails by
+   cause 2 but loses 7 lines of the control that are right today; "skip if entry, or slack <= 0" (the earlier proposal) is
+   only a partial cure and, at coordinates times 100 and up, makes lines wrong that are right today. The start rule
+   TOGETHER with the entry-only skip leaves no failing line and no far cell on any dumped set except those 7 control lines
+   (section 7b). It is still not a proposal.
 
 ## 1. How to run
 
 ```
-job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 150 \
-  --worktree . --name w616-edge-rev5 -- 'bash docs/design/w6/w616-edge/run.sh'
-job fetch 20261222-113823-w616-edge-rev5 <dir>
+job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 240 \
+  --worktree . --name w616-edge-rev6 -- 'bash docs/design/w6/w616-edge/run.sh'
+job fetch 20261222-140354-w616-edge-rev6 <dir>
 ```
 
 Files: `edge.rs` (the line generator of `w615_g_family_control_ordinary_tets` copied without change, counts, ladder,
 reproducers, strata, the along-a-face stratum and its reproducer; runs inside the `sm-rt` test binary), `model.py` / `validate.py` (today's `exit_convex` of
 `w615-flight/today.py` on the dumped meshes), `classify.py` (exact reference, causes, counterfactuals), `traces.py` (the
-traces of sections 4, 5c and 7b, exact reference), `accept.rs`
+traces of sections 3, 4, 5c and 7b, exact reference), `accept.rs`
 (the red tests), `run.sh`, `probe.py` (the 7 lines of section 7b).
 
 The Python copy of the walk equals the compiled tracker on every line: same cells and bit-identical step lengths,
-0 mismatches on every line of every dump (`validate.py`; 860,643 lines). The replica has recovery off, so the default-recovery counts
+0 mismatches on every line of every dump (`validate.py`; 1,027,629 lines). The replica has recovery off, so the default-recovery counts
 of section 5d come from the compiled tracker only.
 
 ## 2. The counts
@@ -105,26 +117,50 @@ Cut out of the 6x6x4 grid by dropping tetrahedra while the fate stays (`w616_rep
 somewhere to go. Smallest found: lost 3 tetrahedra, sum off 2 (jitter 0 and 0.1 alike). Coordinates are in
 `accept.rs` and in the rows `W616|repro|`.
 
+The tables are printed by `traces.py starts` (`trace-starts.txt` of the job) with the tracker's own face planes on the
+sub-mesh: `n.d` of the float direction and slack at the start (negative: outside). Corner k is that of the
+`W616|repro|...|corners` rows. Corrected after the fourth review: the sum-off table had `5.551e-17` where the tracker's
+plane gives `1.665e-16` (the old figure was not taken from the tracker's planes). The values at rounding size depend on
+the order of a face's vertices: the full 6x6x4 mesh is printed in the same file and can differ in them.
+
 **Sum off, 2 tetrahedra** (line 1252, parallel to a grid edge, 3e-7 and 4e-7 from two faces):
 `p0 = (-9.527417436786814e-7, -1, 3.7972681352083093e-7)`, `d = (-0, 0.8, 0.6000000000000001)`.
 
-| cell | face | n.d | slack (negative: outside) |
-|---|---|---|---|
-| 0 (chosen) | opposite corner 0 | +0 | +9.527e-07 |
-| 0 | opposite corner 1 | +5.657e-01 | +2.357e-01 |
-| 0 | opposite corner 2 | **-5.551e-17** | **-3.038e-07** |
-| 0 | opposite corner 3 | -6.000e-01 | +3.797e-07 |
-| 1 (holds the line) | opposite corner 2 | +5.551e-17 | +3.038e-07 |
-| 1 | opposite corner 3 | -8.000e-01 | 0 |
+| cell | face opposite corner | n.d | slack | exact n.d | exact interval of the line |
+|---|---|---|---|---|---|
+| 0 (chosen) | 0 | +0 | +9.527e-07 | 0 | none (misses) |
+| 0 | 1 | +5.657e-01 | +2.357e-01 | +6.7e-02 | |
+| 0 | 2 | **-1.665e-16** | **-3.038e-07** | -8.6e-18 | |
+| 0 | 3 | -6.000e-01 | +3.797e-07 | -6.7e-02 | |
+| 1 (holds the line) | 0 | +0 | +9.527e-07 | 0 | 0 to 0.4166648428614645 |
+| 1 | 1 | +4.800e-01 | +2.000e-01 | +6.7e-02 | |
+| 1 | 2 | +1.665e-16 | +3.038e-07 | +8.6e-18 | |
+| 1 | 3 | -8.000e-01 | 0 | -6.7e-02 | |
 
-The point is outside cell 0 by 3e-7 across a face the line is PARALLEL to; `n.d` is -5.6e-17 from rounding, so the
+The point is outside cell 0 by 3e-7 across a face the line is PARALLEL to; `n.d` is negative by rounding, so the
 test "the direction enters" (`md >= 0.0` is the only refusal) passes. Both cells answer "on, entering"; the lowest id
 wins. Walk: cell 0, one step of 0.4166654757394869, against 0.4166648428614645 in cell 1: sum off by 6.3e-7.
 
 **Lost, 3 tetrahedra** (line 1238): `p0 = (0.999999557850881, 0.3333318156193601, 1)`,
-`d = (-0.6246950475544243, -0.6246950475544241, -0.4685212856658182)`. Cell 1 is chosen (outside by 9.1e-7 across a
-face with `n.d = -5.6e-17`), cell 2 holds the line (interval 0 to 0.5335912569249557). Walk: 0.5335936864527374 in
-cell 1, a zero step into cell 0, `Outside`: lost.
+`d = (-0.6246950475544243, -0.6246950475544241, -0.4685212856658182)`.
+
+| cell | face opposite corner | n.d | slack | exact n.d | exact interval of the line |
+|---|---|---|---|---|---|
+| 0 | 0 | -4.685e-01 | -0.25 | -5.2e-02 | none (misses) |
+| 0 | 1 | -1.110e-16 | +2.000e-01 | -1.5e-17 | |
+| 0 | 2 | +1.665e-16 | +7.605e-07 | +1.9e-17 | |
+| 0 | 3 | +6.247e-01 | +3.333e-01 | +5.2e-02 | |
+| 1 (chosen) | 0 | -6.247e-01 | +4.421e-07 | -5.2e-02 | none (misses) |
+| 1 | 1 | +1.665e-16 | +7.605e-07 | +1.9e-17 | |
+| 1 | 2 | **-5.551e-17** | **-9.106e-07** | -3.9e-18 | |
+| 1 | 3 | +4.685e-01 | +0.25 | +5.2e-02 | |
+| 2 (holds the line) | 0 | -4.685e-01 | 0 | -5.2e-02 | 0 to 0.5335912569249557 |
+| 2 | 1 | -1.110e-16 | +2.653e-07 | -1.5e-17 | |
+| 2 | 2 | +1.665e-16 | +7.605e-07 | +1.9e-17 | |
+| 2 | 3 | +6.247e-01 | +3.333e-01 | +5.2e-02 | |
+
+Cell 1 is chosen (outside by 9.1e-7 across a face with `n.d` negative by rounding). Walk: 0.5335936864527374 in cell 1,
+a zero step into cell 0, `Outside`: lost.
 
 ## 4. Where the decision is made, and the classes
 
@@ -168,7 +204,8 @@ The 120 unclassified lines have
 `dist <= 6e-15`; they are not failing lines under the second definition, and they were not traced further.
 
 Every lost, sum-off and far-cell line (second definition) of the control and the near starts is classified
-(`classify.py`), all of them starts.
+(`classify.py`), all of them starts. That is a statement about these two sets, at scale 1: beside a face at large
+coordinates the skip takes part too (section 5f).
 
 | class | what the wrong start cell passed | jitter 0: lost / sum off / far cell | jitter 0.1 |
 |---|---|---|---|
@@ -260,6 +297,8 @@ classified and replayed are that tenth, not all the failures of this table. Lost
 Wrong-cell booking with a right total is far more common than a failure: about a quarter of the near-face starts and
 a half to three quarters of the near-edge and near-vertex starts at 1e-9 to 1e-6 (rows `W616|near start|`).
 
+The zeros of the `1e-12` to `1e-7` "lost" entries are at scale 1 (section 5f).
+
 So a real calculation meets this when a source point, or any point handed to `locate`/`init_state`, lies within `tol`
 of a face, edge or vertex: points on lattice planes, symmetry points, sources on surfaces. By the reading of the
 code a collision does not call `locate` again (the state keeps its cell); that was not measured.
@@ -277,7 +316,8 @@ printed per stratum and follows r (for example parallel, r = 1e-10: 9 lines belo
 only draw that is rejected (start too near a feature or outside the box) is decided before the tracker runs.
 
 **Generic rays** (start uniform in the box, direction uniform), 2,000,000 per mesh. R is 30x30x30 Kuhn, jitter 0.1,
-162,000 tetrahedra (taken for the size of a real model), R100 the same with coordinates times 100.
+162,000 tetrahedra (taken for the size of a real model), R100 the same with coordinates times 100. These four meshes have
+cells large against `tol`; the table after the next two is for small ones.
 
 | mesh | lost | sum off | far cell | far cell, start farther than 2 tol from its cell's faces | rays by closest edge approach (bins of two decades from 1e-12) |
 |---|---|---|---|---|---|
@@ -300,10 +340,35 @@ No aimed stratum and no generic ray had a tilt in the band (1e-15, 1e-9], which 
 exactly parallel strata are inside 1e-9 of a face and none failed (0 lost, 0 off, 0 far): the skip overshoots by `n.d`
 times the chord, nothing at rounding size.
 
-So on these strata and these generic rays the loss rate of rays in flight is 0 of 10,200,000, and every far cell of a
-generic ray belongs to a start within `tol` of a face. It is not a rate for rays in flight in general (sections 5c to 5e). About 1 generic start in 12,000 on R (163 of 2,000,000) books a chord in the wrong cell;
-`tol` is absolute, so the rate falls with the size of the cells in model units (R100: 1 in 2,000,000) and grows as the
-mesh is refined.
+**Small coordinates** (`w616_generic_small`, added after the fourth review; meshes, sizes and the dumped sample written
+before its first run). The same rays (same seed and draws), jitter 0.1. "spacing" is the smallest grid spacing of the
+unjittered grid, in model units; `tol.linear` stays 1e-6 and the sum bound 1e-9, both absolute. Recovery off, then the
+default recovery.
+
+| mesh | spacing / tol | lost | sum off | far cell | default recovery: lost / sum off |
+|---|---|---|---|---|---|
+| K (for comparison, table above) | 250,000 | 0 | 0 | 26 | not run |
+| R (table above) | 33,333 | 0 | 0 | 163 | not run |
+| R x1e-1 | 3,333 | 0 | 0 | 1,428 | 0 / 0 |
+| K x1e-2 | 2,500 | 0 | 0 | 2,203 | 0 / 0 |
+| R x3e-2 | 1,000 | 1 | 1 | 4,969 | 0 / 1 |
+| R x1e-2 | 333 | 11 | 0 | 14,846 | 0 / 0 |
+| K x1e-3 | 250 | 11 | 12 | 22,226 | 1 / 12 |
+| K x1e-4 | 25 | 813 | 1,243 | 214,554 | 44 / 1,249 |
+
+On these meshes the share of rays booking a far cell is about 2.4 to 3.3 times `tol / spacing`, and the share failing
+(lost or off) about 0.6 to 1 times its square (read off these rows; not a law, and only for isotropic rays on Kuhn
+grids). No far-cell or failing ray of these six meshes starts farther than `2 tol` from the faces of its first cell.
+`classify.py` on the dumped rays (every failing one): all 2,092 are the START class S2; the start rule of section 7 cures
+all of them and every dumped far cell, and breaks no dumped right line; the entry-only skip alone changes none of them.
+flight2x forced on also gets every dumped failing ray right. So a model with cells a few hundred times `tol` across loses
+ordinary rays today (for units of metres: cells under about a millimetre).
+
+So on the strata of rays in flight above and the generic rays of the large-cell meshes the loss rate is 0 of 10,200,000,
+and every far cell of a generic ray belongs to a start within `tol` of a face. It is not a rate for rays in general
+(the small-coordinate table above, and sections 5c to 5f). About 1 generic start in 12,000 on R (163 of 2,000,000) books
+a chord in the wrong cell; `tol` is absolute, so the rate falls with the size of the cells in model units (R100: 1 in
+2,000,000) and grows as the mesh is refined or the model is written in larger units.
 
 ### 5c. Lines in flight along a face (`w616_graze`): the second cause
 
@@ -399,6 +464,7 @@ plane. Steps of the compiled tracker (cell, length): (617, 0.015130981598197597)
 rationals (`traces.py repro`): up to cell 613 the face taken is the exact exit; in cell 623 the exact exit is face 1391,
 at T = 0.11930471621, and the walk takes face 1387 instead. Face 1391 there has float `n.d = 1.000e-9` (just under
 `GRAZE_COS`), float slack 1.98e-12, and an exact `n.d` that is positive: skipped, though the line leaves through it.
+(`trace-repro.txt` of the job: these face numbers, that T, and the `n.d` and slack of the four faces of cell 623.)
 
 Smallest sub-mesh that keeps the fate: 4 tetrahedra (cells 613, 616, 617, 623). There face 1391 is a boundary face,
 the line leaves the mesh through it (at T = 0.1193046773 in the float clip of `edge.rs`, which is ill-conditioned at this tilt; 0.11930471621 in rationals), and the walk books 0.2466 more. The line is then at most
@@ -508,6 +574,50 @@ For comparison the sets of 5d, unchanged: lost 19,422 (15,773 + 3,649), sum off 
 times 1e4 on the jittered and the flat grid, and times 1: today none is lost, off or books a far cell. So are the 3,000
 lines 1e-5 rad out of an edge at 1e4.
 
+### 5f. Starts beside a face at large coordinates (`w616_near_scaled`): added after the fourth review
+
+The near-face starts of 5a (same construction) on K (jitter 0.1) and N (the same grid with jitter 1e-9), coordinates
+times 1, 100, 1e3, 1e4; distance to the face 1e-9, 1e-7, 9e-7 and 1e-5 (ABSOLUTE), angle to the face 0, 1e-9, 1e-6,
+1e-3; 1,000 lines each, 128,000 lines, meshes, sizes and seeds written before the first run. Each entry sums the four
+angles (4,000 lines): lost / sum off / books a far cell, recovery off, and in brackets the lost with default recovery.
+
+| mesh, distance | x1 | x100 | x1e3 | x1e4 |
+|---|---|---|---|---|
+| K, 1e-9 | 0/18/925 (0) | 0/17/1,060 (0) | 0/16/528 (0) | **67**/13/138 (2) |
+| K, 1e-7 | 0/26/969 (0) | 0/29/986 (0) | 0/23/1,052 (0) | **56**/19/1,138 (2) |
+| K, 9e-7 | 145/20/945 (29) | 125/6/967 (22) | 86/9/952 (19) | 74/11/997 (6) |
+| K, 1e-5 | 0/0/0 | 0/0/0 | 0/0/0 | 1/0/1 (0) |
+| N, 1e-9 | 0/49/925 (0) | 0/54/1,280 (0) | 1/72/786 (0) | **201**/38/481 (12) |
+| N, 1e-7 | 0/144/897 (0) | 0/96/926 (0) | 1/67/1,119 (1) | **193**/47/1,312 (6) |
+| N, 9e-7 | 253/137/980 (82) | 218/73/979 (63) | 162/68/1,021 (28) | 214/29/1,207 (31) |
+| N, 1e-5 | 0/0/0 | 0/0/0 | 0/0/0 | 8/2/18 (0) |
+
+So the "0 lost at 1e-9 and 1e-7" of 5a holds at scale 1, not at 1e4; and at 1e4 a few lines are lost from starts 10 `tol`
+away from the face. (On N, 1e-5 is also the size of the jitter times 1e4: neighbouring faces are tilted by about 1e-9.)
+
+**Classes** (`classify.py`, class tests unchanged; lost / sum off):
+
+| set | start class (S1 + S2) | exit face skipped (cause 2) |
+|---|---|---|
+| K x1 | 145 / 64 | - |
+| K x100 | 125 / 46 | 0 / 6 |
+| K x1e3 | 86 / 38 | 0 / 10 |
+| K x1e4 | 50 / 32 | 148 / 11 |
+| N x1 | 253 / 330 | - |
+| N x100 | 218 / 189 | 0 / 34 |
+| N x1e3 | 162 / 118 | 2 / 89 |
+| N x1e4 | 177 / 56 | 439 / 60 |
+
+All cause-2 lines here start in the right cell. On K x1e4 they skip at step 0 (145 of the 148 lost, all 11 off); on
+the jitter-1e-9 grid many skip at a later step (260 of 439 lost at 1e4, 68 of 89 off at 1e3) (rows `|split|` of
+`classify-nearx.txt`).
+
+**The fourth review's own lines** (`w616_review4`, its generator copied; 2,000 per distance 1e-9, 1e-7, 9e-7, angles
+cycling; coordinates times 1e4): K lost 60, 56, 51 and sums off 11, 13, 6; jitter 1e-9 lost 125, 122, 104 and off 21, 24,
+17 (Linux; the reviewer's and a laptop run differ by one in some rows). Classified: cause 2 takes 138 lost and 20 off (K)
+and 293 and 46 (jitter 1e-9); the rest are start class. Its two generic example rays are in the rows
+`W616|review4 example|`: R x1e-2 lost (default recovery: right), K x1e-3 sum off by 6.9e-7 (default: the same).
+
 ## 6. Would the flight-line rule cure each class
 
 **Start class:**
@@ -519,6 +629,10 @@ lines 1e-5 rad out of an edge at 1e4.
   events behind the start and relocates when the located cell has none: all point starts of the control are cured,
   of the random near starts most (88 of 692 failing lines stay lost). Every one of these losses ends `NoCell`. Hull
   starts hit its known gap (no case for a start on a boundary face), which also loses lines that are right today.
+
+On the generic small-coordinate rays and the near-face starts of 5f, forced flight2x makes every dumped failing line right
+at coordinates up to 100 (at 1e3, 2 stay off and 1 sampled right line becomes off; at 1e4 many are off by its line
+representation, below).
 
 **In-flight class:**
 
@@ -585,6 +699,28 @@ No tolerance is added or changed; `tol` still says which cells are candidates.
 
 Largest distance of a booked chord from its cell: 1.6e-14.
 
+**The zero of the last column holds on those sets, not in general** (added after the fourth review). The same replica on
+the sets of 5b (small coordinates) and 5f:
+
+| set | lines | today: lost / off | under the rule: lost / off | right today, wrong under the rule | of them with no far cell today |
+|---|---|---|---|---|---|
+| generic rays, small coordinates (6 meshes, dumped) | 26,986 | 836 / 1,256 | 0 / 0 | 0 | 0 |
+| K x1 | 16,000 | 145 / 64 | 0 / 1 | **1** | 0 |
+| K x100 | 16,000 | 125 / 52 | 0 / 19 | 13 | 0 |
+| K x1e3 | 16,000 | 86 / 48 | 2 / 27 | 19 | 4 |
+| K x1e4 | 16,000 | 198 / 43 | 290 / 24 | **155** | 67 |
+| N x1 | 16,000 | 253 / 330 | 0 / 0 | 0 | 0 |
+| N x100 | 16,000 | 218 / 223 | 0 / 59 | 23 | 0 |
+| N x1e3 | 16,000 | 164 / 207 | 3 / 130 | 36 | 9 |
+| N x1e4 | 16,000 | 616 / 116 | 671 / 87 | **227** | 83 |
+| the review's lines, K x1e4 | 6,000 | 167 / 30 | 138 / 20 | 0 | 0 |
+| the review's lines, jitter 1e-9 x1e4 | 6,000 | 351 / 62 | 317 / 55 | 26 | 7 |
+
+The rule picks the right cell; the walk from that cell can then skip its true exit at once (cause 2), where today's wrong
+cell happened to give the right total. That reading is supported, not traced line by line: with the entry-only skip added
+none of these lines is wrong (section 7b). So **the start rule alone should not be taken on its own at large
+coordinates**, and even at scale 1 it is not free of breakage.
+
 **It does not cure the in-flight class**: on the lines of section 5c it changes nothing (K 12 sums off and 11,763 far
 cells, K100 648 and 11,160, M 10,082 far cells, as today; no line right today becomes wrong). The review found the same
 on its own lines (52 of 5,807 and 1 of 5,807 sums off stay).
@@ -603,7 +739,8 @@ within `tol` of a face; which rows do is not known, it needs the change to be ru
 cell as hint. So the same choice can be made mid-flight under the default recovery policy (592 and 518 nudges on the
 control, section 2); those calls were not traced, and the hint branch is not covered by the rule as tried.
 
-**Limits of the proposal.** Only measured on tetrahedra, only in Python (float, same operation order), only for the
+**Limits of the proposal.** "Breaks no right line" is true of the control, the near starts of 5a and the generic rays
+only; beside a face it is false (table above). Only measured on tetrahedra, only in Python (float, same operation order), only for the
 `hint`-less start. Not measured and to be decided with the change: the hint branch of `locate_mesh` (it returns on the
 first `In` and follows `Out`, never `On`), `generic_probe` (non-convex cells and facet inputs, which has the same
 "lowest id among entering" shape), the hierarchical `World` (`world.rs`, its own `locate_rec`, not examined), hexes
@@ -653,6 +790,12 @@ slack computed from `p0`):
 | 5d edge-in and edge-all, all scales | 17,561/11,207/137,524, broken 283 (254 lost) | 5,780/2,477/59,778, broken 655 (575 lost) | 0/0/0, broken 0 |
 | control, jitter 0.1 | 512/120/3,421 | the same | 498/91/3,451, broken 19 |
 
+**With the start rule, on the sets of 5b (small coordinates) and 5f** (added after the fourth review). The entry-only skip
+alone leaves the start class there as it is and breaks no right line. The start rule TOGETHER with it leaves no lost
+line, no sum off and no far cell on any of these sets, nor on any other dumped set of the job, with ONE exception: the
+control at jitter 0.1, where it loses the same 7 right lines (the in-face lines below). So it is the best combination
+tried and it is still not clean.
+
 So keeping the line does not repair A, and does not help B. The second review ran B on its own lines and found one
 right line on K that B loses; on the 540,000 aimed and the 12,000 isotropic lines here B loses none, and on the control it loses 7.
 
@@ -692,6 +835,10 @@ correct length, as `graze_accept.rs` does, and the proposed rule meets it withou
 length within a few `tol` were declared acceptable behaviour, the far-cell bookings (section 2) would be no defect and
 test 3 and part of test 2 would be a new criterion rather than the old one. The losses are a defect either way.
 
+**Second part of the question:** `tol.linear` is absolute, and cells a few hundred times `tol` across already lose ordinary
+rays (5b). What cell size in model units does the tracker promise to serve with its default? The acceptance tests hold no
+small-coordinate case.
+
 ## 9. Not covered
 
 - A rule that cures the in-flight class without losing the lines that lie in a face (section 7b): not found, not tried.
@@ -701,6 +848,10 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 - The corpus decks; other cell shapes; `World`; facet inputs; starts given with a `hint`; starts without direction.
 - Lines in flight at tilts below 1e-13 or above 1e-7 rad, along faces of the boundary of a full mesh, aimed lines on
   flat grids, on the large grids (M, R) along edges, shifts other than the one of 5e, and a shifted AND scaled mesh.
+- Starts near an EDGE or a VERTEX at large coordinates (5f has faces only); non-isotropic directions at small coordinates;
+  a mesh both shifted and at small scale; the one right line of K x1 that the start rule breaks, not traced.
+- The fourth review's strata with jitter 0.35 and its structured directions: its two tests stop while building the
+  jitter 0.35 grid (`InconsistentOrientation`, the reviewer's log), and they were not rerun here.
 - Generic rays with a direction within 1e-9 of a face: none of the 8,000,000 of 5b had one, so there is no rate for how
   often a real calculation gets one. An earlier version of this list said
   that a line cannot run within `tol` of a face and start clear of it at under 1e-4 rad: that was wrong (on a jittered
@@ -713,10 +864,12 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 
 ## 10. Where the numbers come from
 
-Job `20261222-113823-w616-edge-rev5` (`run.sh` at commit `0cbb08dc`): 12 harness tests pass, `validate.py` gives 0
-mismatches on every dump, the two traces and the probe run, the seven acceptance tests fail on their own assertions.
-Job `20261222-095858-w616-edge-rev4` is the same harness one commit earlier; it differs only in which lines the
-"right today" group of the flight2x rows took. Earlier jobs: `20261222-080048-w616-edge-rev3b`,
+Job `20261222-140354-w616-edge-rev6` (`run.sh` at commit `67c174e0`): 15 harness tests pass, `validate.py` gives 0
+mismatches on every dump, the four traces and the probe run, the seven acceptance tests fail on their own assertions.
+After it, one field was removed from the header lines `traces.py starts` prints ("sum - length", which was taken against
+the unit box and means nothing on a sub-mesh); no number of this document comes from it.
+Job `20261222-113823-w616-edge-rev5` (commit `0cbb08dc`) is the same harness before stage 8; its rows are reproduced
+identically. Earlier jobs: `20261222-095858-w616-edge-rev4`, `20261222-080048-w616-edge-rev3b`,
 `20261222-044105-w616-edge-two2`, `20261222-054524-w616-edge-accept`, `20261222-023021-w616-edge-final`.
 `20261222-074528-w616-edge-rev3` was removed from the queue (no room for its machine) and resubmitted as `rev3b`.
 

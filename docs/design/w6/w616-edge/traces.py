@@ -117,7 +117,7 @@ def starts(rows, dumps):
         sub = C.LINES[0]
         p0, d = tuple(sub["p0"]), tuple(sub["d"])
         assert (p0, d) == (tuple(whole[1][line]["p0"]), tuple(whole[1][line]["d"]))
-        print(f"jitter {jitter}, {cls}, line {line}: sub-mesh located cell {sub['cell']}, fate {sub['fate']}, sum - length {sub['err']!r}, steps {sub['steps']}")
+        print(f"jitter {jitter}, {cls}, line {line}: sub-mesh located cell {sub['cell']}, fate {sub['fate']}, steps {sub['steps']}")
         for name, M, ids in (("sub-mesh", S, range(len(cells))), ("full mesh", whole[0], cells)):
             C.M = M
             E = Exact(M, p0, d)
