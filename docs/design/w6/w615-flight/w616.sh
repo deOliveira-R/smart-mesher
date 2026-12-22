@@ -20,6 +20,8 @@ if [ "$part" = quick ] || [ "$part" = main ] || [ "$part" = all ]; then
 fi
 if [ "$part" = main ] || [ "$part" = all ]; then
   python3 bound.py --jobs "$jobs" --n 100 > "$out/bound.md" 2>/dev/null
+  python3 mirror0.py --jobs "$jobs" > "$out/mirror0.md" 2>/dev/null
+  python3 extra.py --jobs "$jobs" > "$out/extra.md" 2>/dev/null
   python3 run.py --jobs "$jobs" --out "$out/run-full.json" > "$out/run-full.md" 2>/dev/null
 fi
 if [ "$part" = control ] || [ "$part" = all ]; then

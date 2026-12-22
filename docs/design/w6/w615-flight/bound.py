@@ -167,6 +167,7 @@ def walk_line(M, spec, rule, cell, B, cache):
         steps = list(steps)
         if spec.get("scale") and rule == "today":  # today's step returns the PARAMETER as length; d is not a unit vector
             steps = [(c, l * norm3(d)) for c, l in steps]
+            runs = [(c0 * norm3(d), c1 * norm3(d), n) for c0, c1, n in runs]
         if isinstance(ref, tuple):
             if ref[1] is None:
                 return "skip"
@@ -180,6 +181,8 @@ def walk_line(M, spec, rule, cell, B, cache):
             # track length lost by a ray that ENDS: the reference's length in the mesh minus the walk's
             miss = ref.total - math.fsum(l for c, l in steps if c != NONE) if status == "end" else 0.0
             j["short"] = miss if miss > 1e-9 else 0.0
+        if "q" in spec:  # a `touch_hull` line: did the walk END at the touch point?
+            j["attouch"] = status == "end" and abs(math.fsum(l for _, l in steps) - norm3(sub3(spec["q"], spec["P0"]))) <= 1e-9
         j.update(start=cell, leg=leg, o=o, d=d, trk=run.fmt_seq(merge_thresh(steps, 1e-9)),
                  ref="admissible" if isinstance(ref, tuple) else run.fmt_seq(ref.seq))
         if failed(j) or not spec["reflect"] or status != "end":
@@ -216,7 +219,7 @@ def task(a):
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, missing=0.0,
+    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, missing=0.0,
                    first=None) for r in rules}
     gen_none = 0
     h = hashlib.sha256()
@@ -249,6 +252,7 @@ def task(a):
             x["lines"] += 1
             x["adm"] += adm
             x["fail"] += failed(j)
+            x["attouch"] += failed(j) and bool(j.get("attouch"))
             x["midend"] += midend
             x["short"] += miss > 0
             x["missing"] = max(x["missing"], miss)
@@ -265,7 +269,7 @@ def task(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true")
-    ap.add_argument("--geoms", default="a,b,c,d,e")
+    ap.add_argument("--geoms", default="a,b,c,d,e,f")
     ap.add_argument("--warps", default=",".join(str(w) for w in WARPS))
     ap.add_argument("--offsets", default="origin,offset")
     ap.add_argument("--seeds", default="1,2,3")
@@ -291,6 +295,8 @@ def main():
                             n = len(LN.fixed_lines(build(g, w, o), k))
                             tasks += [(g, w, o, 0, k, lo, min(lo + 50, n), rules) for lo in range(0, n, 50)]
                         continue
+                    if (k.startswith("touch_hull") and g not in LN.NONCONVEX) or (g == "f" and not k.startswith("touch_hull")):
+                        continue
                     for s in seeds:
                         tasks.append((g, w, o, s, k, 0, a.n, rules))
     with mp.Pool(a.jobs) as pool:
@@ -302,7 +308,7 @@ def main():
     results.sort(key=lambda x: x[0])
     agg, tot, firsts, none = {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short")
+    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch")
     for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
         hl.update(h.encode())
         none[k] = none.get(k, 0) + gn
@@ -331,6 +337,25 @@ def main():
     out += ["", "Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): "
             + ", ".join(f"{r}: {tot.get(('all', r), {}).get('short', 0)} (most missing {tot.get(('all', r), {}).get('missing', 0.0):.6g})"
                         for r in rules)]
+    touch = [k for k in kinds if k.startswith("touch_hull") and any((k, r) in agg for r in rules)]
+    if touch:
+        out += ["", "`touch_hull` lines (geometries e and f): judged / failing / of the failing, ENDED at the touch point / rays that lost "
+                "track length (most missing)", "", "| kind | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
+        sums = {}
+        for k in touch + [None]:
+            row = []
+            for r in rules:
+                x = agg.get((k, r)) if k else sums.get(r)
+                if x is None:
+                    row.append("-")
+                    continue
+                if k:
+                    y = sums.setdefault(r, dict(dict.fromkeys(fields, 0), missing=0.0))
+                    for f in fields:
+                        y[f] += x[f]
+                    y["missing"] = max(y["missing"], x["missing"])
+                row.append(f"{x['lines']} / {x['fail']} / {x['attouch']} / {x['short']} ({x['missing']:.4g})")
+            out.append(f"| {k or 'all touch_hull'} | " + " | ".join(row) + " |")
     out += ["", "## First failing line per (kind, rule)", ""]
     for key in sorted(firsts):
         out.append(f"- {key}: {firsts[key]}")

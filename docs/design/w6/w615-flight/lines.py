@@ -1,7 +1,7 @@
 """W6-15 PROTOA: seeded generators of the test lines (all from random.Random seeded by (seed, case, kind, index))."""
 import zlib
 from core import *
-from reference import locate_exact, surface_stretches
+from reference import locate_exact, surface_stretches, reference
 
 KINDS = ["apex", "spoke", "triplane", "parallel", "touch", "edge", "start_apex", "start_spoke", "start_edge", "limit", "scatter"]
 
@@ -272,7 +272,11 @@ def scatter_dir(M, spec):
 WHERE = ["face", "edge", "vertex", "apex"]
 BOUND_KINDS = ([f"start_boundary/{w}/{d}" for w in WHERE for d in ("in", "tan", "tantilt", "out")]
                + [f"enter_outside/{w}/{h}" for w in WHERE for h in ("aim", "graze")]
-               + [f"reflect/{w}" for w in WHERE] + ["in_face/start", "in_face/through", "audit", "gate"])
+               + [f"reflect/{w}" for w in WHERE] + ["in_face/start", "in_face/through", "audit", "gate"]
+               + [f"touch_hull/{w}/{c}/{d}" for w in ("apex", "vertex", "edge") for c in ("inside", "enter", "graze")
+                  for d in ("exact", "near")])
+NONCONVEX = ("e", "f")  # the geometries whose hull is not convex: the only ones with `touch_hull` lines
+TINY = Fr(1, 2 ** 30)
 DEC = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 
 
@@ -378,6 +382,86 @@ def fixed_lines(M, kind):
     return out
 
 
+def _at(o, d, s):
+    return (o[0] + s * d[0], o[1] + s * d[1], o[2] + s * d[2])
+
+
+def hull_point(M, r, where):
+    """(point q on a boundary face, unit normal of one triangle there, two unit in-plane vectors): the apex of a warped
+    boundary face, a boundary vertex, or a point on a ring edge or a fan spoke of a boundary face."""
+    faces = [f for f in M.faces if f.right == NONE and f.apex is not None and not f.planar]
+    if where != "apex":
+        faces = [f for f in M.faces if f.right == NONE]
+    f = r.choice(faces)
+    k = r.randrange(len(f.tris))
+    pts = f.tris[k].pts
+    n = unit3(cross3(sub3(pts[1], pts[0]), sub3(pts[2], pts[0])))
+    if where == "apex":
+        q, n = f.apex, f.nrm
+    elif where == "vertex":
+        q = M.verts[f.ring[k]]
+    else:
+        a = M.verts[f.ring[k]]
+        b = M.verts[f.ring[(k + 1) % len(f.ring)]] if f.apex is None or r.random() < 0.5 else f.apex
+        t = r.choice((0.25, 0.5, 0.75))
+        q = add3(a, mul3(sub3(b, a), t))
+        e = [Fr(b[c]) - Fr(a[c]) for c in range(3)]
+        if any(Fr(q[c]) - Fr(a[c]) != Fr(t) * e[c] for c in range(3)):
+            return None  # the rounded point is not on the edge
+    e1 = unit3(cross3(n, (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0)))
+    return q, n, e1, cross3(n, e1)
+
+
+def gen_touch(M, r, where, case_, how):
+    """A line that TOUCHES a point q of a non-convex hull: the exact line through (P0, q) is on the same side of the mesh
+    just before and just after q. `inside`: it starts in the mesh and is in it all the way to q (contact from inside);
+    `enter`: it starts outside, enters, and then touches from inside; `graze`: it starts outside and is outside on both
+    sides of q. how = `exact`: the float pair (P0, fl(P0 + d)) has fl(P0 + d) == q and d == q - P0 in rationals, so the
+    line holds q exactly (d is NOT a unit vector); `near`: d = unit3(q - P0), the line misses q by about a rounding."""
+    for _ in range(200):
+        h = hull_point(M, r, where)
+        if h is None:
+            continue
+        q, n, e1, e2 = h
+        while True:
+            a, b = r.uniform(-1, 1), r.uniform(-1, 1)
+            if 0.01 < a * a + b * b <= 1:
+                break
+        tau = r.choice((0.0, 0.0, _tilt(r), r.uniform(-0.3, 0.3)))
+        v = unit3(add3(add3(mul3(e1, a), mul3(e2, b)), mul3(n, tau)))
+        P0 = tuple(round(x * 2 ** 20) / 2 ** 20 for x in madd3(q, v, -r.uniform(0.3, 0.9)))
+        d = sub3(q, P0)
+        of, qf = frs(P0), frs(q)
+        u = sub3(qf, of)
+        if frs(d) != u or frs(add3(P0, d)) != qf:
+            continue
+        try:
+            before = locate_exact(M, _at(of, u, 1 - TINY))
+            after = locate_exact(M, _at(of, u, 1 + TINY))
+            c0 = locate_exact(M, of)
+        except ArithmeticError:
+            continue
+        if (case_ == "graze") != (before == NONE) or (before == NONE) != (after == NONE):
+            continue
+        if (case_ == "inside") != (c0 != NONE):
+            continue
+        ref = reference(M, P0, add3(P0, d))
+        if ref.insurface or ref.ambig:
+            continue
+        pts = [Fr(0)] + [s for s in ref.crit if s < 1] + [Fr(1)]
+        inside_ = [locate_exact(M, _at(of, u, (x + y) / 2)) != NONE for x, y in zip(pts, pts[1:])]
+        if case_ == "inside" and not all(inside_):
+            continue
+        if case_ == "graze" and any(inside_):
+            continue
+        if case_ == "enter" and (True not in inside_ or not all(inside_[inside_.index(True):])):
+            continue
+        if how == "near":
+            d = unit3(d)
+        return dict(P0=P0, d=d, reflect=False, starts=[c0], scale=how == "exact", q=q)
+    return None
+
+
 def gen_bound(M, case, seed, kind, i):
     """One line at the boundary: dict(P0, d, starts, reflect). starts holds NONE when `locate` may say outside."""
     if kind in ("audit", "gate"):
@@ -386,6 +470,8 @@ def gen_bound(M, case, seed, kind, i):
     r = rng_for(seed, case, kind, i)
     part = kind.split("/")
     where = part[1]
+    if part[0] == "touch_hull":
+        return gen_touch(M, r, where, part[2], part[3]) if M.name in NONCONVEX else None
     if part[0] == "start_boundary":
         q, n, e1 = boundary_point(M, r, where)
         e2 = cross3(n, e1)
