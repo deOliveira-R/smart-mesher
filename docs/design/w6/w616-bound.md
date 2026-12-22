@@ -527,19 +527,50 @@ case the visits at `q` net to inside, in the touch case to the side before `q`);
 the outside to the next entering event (helps only where there is a complement). **Question for the orchestrator:** which
 is wanted.
 
-### 8.2 Geometries (e) and (f): the mirror on a warped reflective face (130 repeated)
+### 8.2 Geometries (e) and (f): mirrored rays on a warped reflective face (94 `repeated`, 58 `noface`)
 
-`step_once` mirrors about the face's mean plane (`f_plane`), the surface is the fan. A grazing ray that hits a triangle
-tilted against the mean plane can be mirrored to a direction that still points OUT through that triangle: the next leg
-has length 0, is mirrored back, and so on (first: e, 0.00775, offset, seed 3, `reflect/apex`, line 86). The rule's
-answer on every leg is the reference's. Today's tracker has the same mirror (103 lines flagged `repeated`: 22 on (e), 81 on (f)). Cure, outside
-this task: mirror about the normal of the triangle that is hit.
+**The counts, and why they changed** (stage 8, section 2). Before: 130 lines `repeated` (24 on (e), 106 on (f)). 58 lines of
+the `reflect` set reach d2 with no face (12 on (e), 46 on (f)); the harness then mirrored them on the OLD face: 36 of them
+were among the 130 and 22 were not flagged at all. With the harness doing what section 2 says they end at once with
+`noface`: **94 `repeated` (18 on (e), 76 on (f)) and 58 `noface` (12, 46)**, 152 failing lines, the 130 and the 22.
 
-**The cause, checked** (`mirrordiag.py`, a diagnosis: the harness's mirror changed to the hit triangle's normal, nothing
-else; `results/w616-mirrordiag.md`). Of the 24 repeated lines of (e) 23 pass with the triangle mirror, and of the 106 of
-(f) 96 pass. The 11 that still repeat all start the leg on two or more boundary faces (a hull edge or vertex; 10 of them on
-three or more, 1 on (e) and 9 on (f), and 1 on two, on (f)), where three mirrors of length 0 in a row, which the harness flags,
-may be correct; that was not checked.
+**Two causes.**
+
+1. `step_once` mirrors about the face's mean plane (`f_plane`), the surface is the fan. A grazing ray that hits a triangle
+   tilted against the mean plane can be mirrored to a direction that still points OUT through that triangle: the next leg
+   has length 0, is mirrored back, and so on. Today's tracker has the same mirror (103 lines flagged `repeated` under
+   today's rule: 22 on (e), 81 on (f)).
+2. **This rule's own choice of face (d2) is part of it:** it tests the mean plane (`d . n > 0`), not the triangle, and so
+   reports NONE where `d` leaves through a fan triangle. That is so in all 58: with the face chosen by the triangles none
+   of them is without a face.
+
+**The judge's flag (three mirrored legs of length 0 in a row, unchanged) is not proof of a loop.** `mirrordiag.py`
+continues the flagged lines for up to 60 legs, "stuck" meaning 20 legs of length 0 in a row. Of the 94 `repeated`, with
+the harness's own mirror: 32 advance and then pass (21 after exactly 3 legs of length 0, 11 after 4 to 19), 1 advances
+into another failure, 27 end with no face, **34 are stuck** (4 on (e), 30 on (f)).
+
+**A diagnosis, not a rule** (`mirrordiag.py`; `results/w616-mirrordiag.md`, with every line that some variant neither
+passes nor ends with no face). The 152 lines, walked with one or two changes:
+
+| variant | passes | exactly 3 zero legs, then advances | 4 to 19, then advances | advances into another failure | ends with no face | stuck |
+|---|---|---|---|---|---|---|
+| the harness (rule d2, mean-plane mirror) | 0 | 21 | 11 | 1 | 85 (58 at once, 27 later) | 34 |
+| mirror about the hit triangle | 141 | 8 | 0 | 0 | 2 | 1 |
+| face chosen by the triangles, mean-plane mirror | 22 | 14 | 11 | 1 | 0 | 104 |
+| both | 142 | 8 | 0 | 0 | 0 | 2 |
+
+* **The triangle mirror alone is not a cure.** At `69459d14` (stale face) 11 lines still repeated with it: 8 are true
+  corners, exactly 3 legs of length 0 and then the ray advances (1 on (e), 7 on (f); for them the flag is a false alarm
+  once the triangle mirror is used), and 3 never advance (59 legs of length 0 in a row): f/0.05/origin seed 1
+  `reflect/vertex` line 5, f/0.05/offset seed 1 `reflect/edge` line 80, f/0.2/origin seed 1 `reflect/vertex` line 56.
+  With the harness corrected the 8 are unchanged, line 56 is still stuck, and lines 5 and 80 end with no face instead of
+  looping: the ray is dropped, which is no cure either.
+* **The face choice of d2 is part of the cause.** With the triangle mirror AND the face chosen by the triangles, line 80
+  passes; lines 5 and 56 are stuck (repeats on (f) with the triangle mirror: 10 at `69459d14`, 9 with the triangle choice).
+* **The triangle choice alone is much worse** under the tracker's mirror (104 stuck against 34): it gives a face to mirror
+  on whose mean plane does not turn the ray back. So it is not proposed as a change of the rule: a change of the choice
+  and of the mirror go together, and they are not designed or measured here beyond this table. Two stuck lines remain
+  with both; they are a result.
 
 ### 8.3 Lines that run in a face: the state changes mid-face
 
@@ -576,9 +607,11 @@ on planar meshes too (section 4d). Example: `a/0.00775/origin`, `start_boundary/
 **Consequences.** At a VACUUM face the particle leaks in the middle of the face: the stretch from there to the next
 feature of the line (up to 1.85 in the sample) is tallied in no cell. At a MIRROR the line is in the face, so
 `d . n == 0` exactly (all 1,986 sampled), the mirrored direction is the old one, and the fresh line from the same point
-finds the same perturbed crossing. `python3 mirror0.py` (10 lines per case, seed and kind; 1,986 mid-face ends): **1,674
-make five mirrored legs of length 0 (stuck)**, 75 advance after one leg of length 0, 237 advance at once. In a transport
-code the stuck ones are an endless loop of zero steps until a step limit.
+finds the same perturbed crossing. `python3 mirror0.py` (10 lines per case, seed and kind; 1,986 mid-face ends): **721
+make five mirrored legs of length 0 (stuck)**, **1,066 are dropped after a mirror with no boundary face** (the next leg is
+a ray of length 0 and `d . n > 0` holds for no face, section 2 d2 (iii)), 43 advance after one leg of length 0, 156
+advance at once. Earlier versions said 1,674 stuck and 237 and 75 advancing: the harness then mirrored on the old face
+where it found none (stage 8). In a transport code the stuck ones are an endless loop of zero steps until a step limit.
 
 **Question for the orchestrator:** is an arbitrary point of a face the line runs in an acceptable place to change state?
 If not (and the mirror loop says at least the outside case is not), the rule needs a tie-break that puts a whole in-face
