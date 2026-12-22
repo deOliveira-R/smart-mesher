@@ -45,7 +45,8 @@ job fetch 20261222-044105-w616-edge-two2 <dir>
 
 Files: `edge.rs` (the line generator of `w615_g_family_control_ordinary_tets` copied without change, counts, ladder,
 reproducers, strata, the along-a-face stratum and its reproducer; runs inside the `sm-rt` test binary), `model.py` / `validate.py` (today's `exit_convex` of
-`w615-flight/today.py` on the dumped meshes), `classify.py` (exact reference, causes, counterfactuals), `accept.rs`
+`w615-flight/today.py` on the dumped meshes), `classify.py` (exact reference, causes, counterfactuals), `traces.py` (the two
+traces of sections 4 and 5c, exact reference), `accept.rs`
 (the red tests), `run.sh`.
 
 The Python copy of the walk equals the compiled tracker on every line: same cells and bit-identical step lengths,
@@ -135,12 +136,14 @@ cause (section 5c) at rounding size (`dist <= 1e-12`):
 So of the 1,833 (jitter 0) lines earlier reported unclassified, 1,811 are cause 2 and 22 stay unclassified (cause 2
 also takes 14 lines earlier called plain minimum); of the 658 (jitter 0.1), 560 are cause 2 and 98 stay unclassified.
 The review asked for the 9 "grazing skip" lines of jitter 0 to be named as instances of cause 2. The trace says
-otherwise, so they are NOT counted in it: none has a skipped face that the line leaves through. Line 3253 (step 0,
-cell 294): p0 lies exactly in face 702, the exact `n.d` is -2.7e-18 (the line ENTERS), the float `n.d` is +5.6e-17 and
-the float slack -5.6e-17, so the face is skipped, rightly; the walk takes face 212, the exact exit
-(T = 0.5335936864527374). Over the 9 lines, the 12 skipped faces all belong to this protective case in this sense: p0
-is exactly in the plane (10) or the face is not an exit (the other 2 have p0 off the plane). What goes off on those
-lines is a later choice, at rounding size. The 120 unclassified lines have
+otherwise, so they are NOT counted in it (`traces.py skips`, a local macOS run on the same control lines). Their 12
+skipped faces by the sign of the exact `n.d`: 7 negative and 3 zero, all with p0 exactly in the plane (the line lies
+in the face or enters; the float `n.d` is positive by rounding), and 2 positive with p0 off the plane. One of those 2
+IS an exact exit face: line 34234, cell 162, face 401, a face the line runs in to rounding (float `n.d` 2.8e-16). Its
+float parameter would be `8.3e-17 / 2.8e-16 = 0.30`, later than the 0.2667968432 at which the walk takes face 400
+there, so the walk takes face 400 with or without the skip. No booking of these lines comes from a skip; what goes off
+is the choice at that crossing (the line passes through an edge) and after it, with `dist <= 2.3e-16`.
+The 120 unclassified lines have
 `dist <= 6e-15`; they are not failing lines under the second definition, and they were not traced further.
 
 Every lost, sum-off and far-cell line (second definition) of the control and the near starts is classified
@@ -175,11 +178,13 @@ Counterfactuals on the failing lines of the control:
 | the located cell, the narrower skip of section 7b | no cure: see the table there |
 | the located cell, flight2x of `w615-flight` forced on, start on a point | jitter 0: 341 lost and 539 sum-off lines all correct; jitter 0.1: 449 and 120 all correct |
 | the same, start on the hull | jitter 0: of 143 lost 56 still lost, of 299 sum-off 116 lost, the rest correct; jitter 0.1: of 63 lost, 25 lost |
-| flight2x on every 10th line that is RIGHT today, hull start | jitter 0: 1,780 of 4,203 lost; jitter 0.1: 1,870 of 4,536 |
+| flight2x on every 10th line that is RIGHT today, hull start | jitter 0: 1,482 of 3,561 lost; jitter 0.1: 1,407 of 3,436 |
 
 flight2x on the random near starts (section 5a), all starts on a point: of the lost lines 26 of 184 (jitter 0) and 45
 of 272 stay lost; of the sum-off lines 16 of 184 and 1 of 52 are lost; the rest are correct; a sample of 9,226 right
-near starts stays right. The every-10th sample of the control holds only hull starts (every tenth index is a "line"
+near starts stays right. (The sample is every tenth line with a right total, `dist <= 1e-12` and, since the classifier was extended after the
+review, `W <= 1e-9`; before that extension, made after the first results, it held more lines: 1,780 of 4,203 and 1,870
+of 4,536 lost.) The every-10th sample of the control holds only hull starts (every tenth index is a "line"
 case): point starts of the control that are right today were NOT sampled under flight2x. (A first version of this counterfactual silently ran today's step, because `step_flight` falls back
 to it on a mesh with no non-planar face; the replay now fails if it falls back.)
 
@@ -269,7 +274,7 @@ mesh is refined.
 Found by the review's coverage attack; added after it. Lines through a random point of an interior face (also moved
 1e-12 across), tilted out of the face by 1e-10, 1e-9, 2e-9 or 1e-8 rad, started 0.15 to 0.3 box half-widths before it
 and at least 1e-5 from every face plane (the `clear` test of `w616_flight`). 4,000 lines per row, jittered grids only
-(on the flat grid every face plane is tiled by faces, so no such start exists). Meshes: K = 6x6x4, K100 = K with
+(on the flat grid every face plane is tiled by faces, so no such start passes that test). So the flat grid has no stratum here: the review's in-flight failures at jitter 0 (52 sums off, 383 far cells on its own lines) are not covered by one. Meshes: K = 6x6x4, K100 = K with
 coordinates times 100, M = 20x20x20. No line is lost. Both offsets give nearly the same numbers; the rows show
 offset 0 / offset 1e-12. Far cell as in section 4 (`Field::run`: relative to the scale); max dist is absolute.
 
@@ -312,15 +317,17 @@ parameter. All of them: skipped by `slack <= tol` (not by the entry-face half), 
 start clear of every face plane of the start cell. An earlier step of the same line can overshoot its exact interval by
 rounding alone (an ill-conditioned crossing), which hid 2 lines until the skip was looked for at every step.
 
-**Reproducer** (the review's line, checked here in rationals and in the compiled tracker; `w616_graze_repro`,
-`accept.rs`): K, `p0 = (-0.788357121186773, 0.8880806993638567, 0.7391380841330045)`,
+**Reproducer** (the review's line; `w616_graze_repro`, `accept.rs`): K,
+`p0 = (-0.788357121186773, 0.8880806993638567, 0.7391380841330045)`,
 `d = (0.9516179671682519, 0.3058466521646662, 0.02968282200582976)`, start cell 617, 6.9e-3 from its nearest face
-plane. Steps (cell, length): (617, 0.015130981598197597), (616, 0.10219514412071334), (613, 3.339835008899024e-12),
-(623, 0.24860660662446557), (621, 0). In cell 623 at T = 0.117326 face 1391 has `n.d = 1.000e-9` and slack 1.98e-12:
-skipped. The exact interval of cell 623 ends at T = 0.119304716. Chord sum minus hull length: +1.535e-9.
+plane. Steps of the compiled tracker (cell, length): (617, 0.015130981598197597), (616, 0.10219514412071334),
+(613, 3.339835008899024e-12), (623, 0.24860660662446557), (621, 0). Chord sum minus hull length: +1.535e-9. In
+rationals (`traces.py repro`): up to cell 613 the face taken is the exact exit; in cell 623 the exact exit is face 1391,
+at T = 0.11930471621, and the walk takes face 1387 instead. Face 1391 there has float `n.d = 1.000e-9` (just under
+`GRAZE_COS`), float slack 1.98e-12, and an exact `n.d` that is positive: skipped, though the line leaves through it.
 
 Smallest sub-mesh that keeps the fate: 4 tetrahedra (cells 613, 616, 617, 623). There face 1391 is a boundary face,
-the line leaves the mesh through it at T = 0.1193046773, and the walk books 0.2466 more. The line is then at most
+the line leaves the mesh through it (at T = 0.1193046773 in the float clip of `edge.rs`, which is ill-conditioned at this tilt; 0.11930471621 in rationals), and the walk books 0.2466 more. The line is then at most
 3e-10 outside the sub-mesh, so whether that length is wrong depends on what `tol` promises (the question of section 8).
 
 ## 6. Would the flight-line rule cure each class
@@ -342,6 +349,10 @@ the line leaves the mesh through it at T = 0.1193046773, and the walk books 0.24
 - **Forced on in every cell: yes, it cures it.** All 660 sums off become right, and no far cell remains on K and M
   (11,763 and 10,079). On K100 55 of 11,672 stay above the classifier's ABSOLUTE 1e-12, the largest 1.7e-12, which
   is rounding size for coordinates of 100. Its right-today sample on this set (every 10th line) stays right.
+
+**The three tie lines on M** (5c; `tie_width`, 3.2e-12 from the cell taken): flight2x forced on cures them; neither
+the start rule nor the narrowed skip `slack <= 0` does (the rejected variant does, by taking a different path), and no
+change is proposed for them. Open.
 
 **For F29 item 2:** the flight rule forced on covers the in-flight class fully and the start class only partly (boundary
 start, the 88 remaining near starts, `NoCell`, not traced further), and only if it runs on planar meshes, which F29
@@ -455,6 +466,7 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 
 ## 9. Not covered
 
+- The 3 tie lines on M (section 6): not traced further, no proposal.
 - The mini BEAVRS mesh (mostly non-tetrahedral, non-planar faces): the losses of `w615-cut.md` there with cause
   `RecoveryFailed` and chord errors up to 7.3e-4 are not shown to be of this class.
 - The corpus decks; other cell shapes; `World`; facet inputs; starts given with a `hint`; starts without direction.
