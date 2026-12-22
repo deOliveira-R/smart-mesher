@@ -55,6 +55,20 @@ def valid(M, st, relax):
     return tuple(st.pos) == pos_at(line, st.ft)
 
 
+def entered(M, st):
+    """W6-16: a held line is only usable in the cell its consumed event ENTERS (or, with none consumed, the cell that holds
+    the line at its origin). Without it a caller that writes another cell and leaves `pos` bit for bit (a delta jump
+    shorter than an ulp onto a face, then `locate` naming the other side) makes the walk look for the exit of a cell it
+    never entered: `lost:NoExit`, 39 of 14,350 jumps of the full extra run."""
+    if st.cell == NONE:
+        return True
+    line = line_of(st, st.fo, st.fdir)
+    line.sos = True
+    if st.etri is None:
+        return inside_v2(M, line, st.cell)
+    return st.etri[0] == st.entry and any((e.f, e.j) == st.etri and not e.out for e in events_of(M, line, st.cell))
+
+
 class Ev:
     __slots__ = ("s", "f", "j", "out")
 
@@ -293,7 +307,7 @@ def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False, force=False
         return today.step_today(M, st, max_dist)
     if not allc and not M.nonplanar_cell[c]:
         return planar_cell_step(M, st, max_dist, mode)
-    fresh = not valid(M, st, relax)
+    fresh = not valid(M, st, relax) or (bnd and not entered(M, st))
     if fresh:
         st.fv = 0
         line = line_of(st, st.pos, d)

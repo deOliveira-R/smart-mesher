@@ -165,9 +165,12 @@ def task(a):
             st = today.St(c0, P0, d)
             k = r.randrange(0, 3)
             done = False
+            before = []
             for _ in range(k):
                 try:
+                    cell0 = st.cell
                     L, end = step(M, st, math.inf)
+                    before.append((NONE if end == "enter" else cell0, L))
                 except today.Lost:
                     done = True
                     cnt["failed"] += 1
@@ -190,7 +193,9 @@ def task(a):
                 s = dist[r.randrange(len(dist))]
             pos = madd3(st.pos, d, s)
             c = locate(M, pos, d)
-            ref = BD.get_ref(M, {}, pos, d)
+            # a jump of length 0 is no jump: the line stays, so the reference is that of the ORIGINAL line (steps before
+            # the jump + steps after it), not of a line rebuilt from the rounded position
+            ref = BD.get_ref(M, {}, P0, d) if s == 0.0 else BD.get_ref(M, {}, pos, d)
             for cell in sorted(set(LN.near_cells(M, pos, TOL)) | {c}):
                 jst = st.copy()  # the old flight fields stay
                 jst.pos = pos
@@ -198,6 +203,8 @@ def task(a):
                 if s == 0.0:
                     jst.cell = st.cell  # not a jump: the particle has not moved
                 steps, status, nc, runs = run.run_ray(M, step, jst)
+                if s == 0.0:
+                    steps, runs = before + steps, []
                 j = judged(M, ref, steps, status, nc, runs, B)
                 if j is None:
                     cnt["skipped"] += 1
