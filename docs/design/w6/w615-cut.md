@@ -6,29 +6,27 @@ the quality profile are untouched, the BEAVRS mini test is not edited.
 
 ## VERDICT
 
-Review round 2 restated items 1 to 3: the first version had not aimed a single line at the new vertex `g` (the centre of a cut cell), and
-its "far from every edge" split was close to true by construction for the cut mesh. Both are fixed below (sections 1.6, 2.4, 1.7).
+Review rounds 1 and 2 restated items 1 to 3: the first version had not aimed a single line at the new vertex `g` (the centre of a cut cell), its "far from every edge" split was true by construction for the cut mesh (section 1.7), and the claim "the failures are the ordinary tet class" was shown only on the slanted block. Fixed below.
 
-1. **Zero failures: NO.** The cut removes the warp defect (section 1.3: 598 lost lines of the probe go to 0, every accept line goes to 0), and it ADDS failures on lines
-   that the uncut tracker handles today: lines that pass within 1e-6 of the new vertex `g` and then near an edge. Slanted block, 3,136 lines of the g family per delta (delta 0.02 / 0.05 / 0.2),
-   cut against uncut: `g+1e-6 toward piece vertex` line lost 4 / 1 / 2 against 0; start lost 9 / 7 / 8 against 0, chord sum off 7 / 5 / 9 against 0; `g+1e-9 toward piece vertex` start
-   chord sum off 14 / 12 / 8 against 0. Lines with a run of 2 or more exact zero-length steps: 794 / 762 / 814 of 3,136 cut against 88 / 89 / 101 uncut (longest run 6 cut, 100,000 uncut: the ping-pong of the warp).
-   On the mini mesh (411,968 lines of the g family and the random-tilt apex lines through 500 cut cells and 500 formerly warped faces): cut lost 18, chord sum off 187, zero-step lines 111,347 (longest run 17), largest
-   chord-sum error 7.3e-4; uncut lost 5,670 (the warp), 15 sums off, 8,809 zero-step lines (longest run 100,000) (section 2.4).
-2. **The warp defect is gone, argued from what discriminates (not from the edge-distance split).** (a) Per kind: the kinds that depend on the warp (accept lines, probe, spokes, the apex random tilts 1e-10 and 1e-7, g toward edge midpoint, g toward face centroid, which cross the warped faces)
-   go from lost 598 / 704 / 797 and 161 / 134 / 169 (uncut, slanted) to 0 lost in the cut; on the mini mesh uncut lost 24,502 (grazing) and 5,670 (g family) against 118 and 18. The only kinds where the cut loses lines
-   are the ones with a start or an offset of 1e-9 to 1e-6 next to the new vertex or its edges (`g+1e-6`, `g+1e-9`, the 1e-6 bisector, apex tilts of 1e-9 and 1e-10). (b) Position of the loss: every lost line of the cut ends with `NoCellContainsPoint`
-   after a crossing that lands within 1e-5 of an edge of the cut mesh (11, 13, 8, 10 lost lines at delta 0, 0.02, 0.05, 0.2: bins 1e-7 to 1e-6: 9, 9, 4, 8; 1e-6 to 1e-5: 2, 4, 4, 2), which is the point-location failure at an edge of a tetrahedral mesh;
-   the warp defect of the uncut tracker is a ping-pong of zero-length steps far from any edge (the 621 to 707 `hard_far` of 1.2, 100,000-step runs). (c) The controls (below).
-3. **What is left is the ordinary tetrahedral-mesh failure class.** Two controls fail the same g family. The flat same-star control (`Mode::All` at delta 0, a plain tet mesh with the same vertex star and no warp anywhere):
-   lost 11, chord sum off 21 of 3,448 lines, kinds `g+1e-6` and `g+1e-9` (the uncut mesh at delta 0 has 0). An ordinary Kuhn tet mesh (6x6x4, 75 interior vertices) with the same g families about each interior vertex, 46,320 lines per jitter: jitter 0: lost 484, sum off 838;
-   jitter 0.1: lost 512, sum off 120; all lost lines end `NoCellContainsPoint` within 1e-5 of an edge. The rates per kind agree in order of magnitude (g+1e-6 start lost 9 of 64 = 14 percent in the cut at delta 0.02, 341 of 2,100 = 16 percent in the Kuhn mesh at jitter 0; g+1e-6 line 6 against 6.8 percent; g+1e-9 start
-   chord sum off 22 against 15 percent). So the failures that remain are not the warp; they are what today's tracker does at the vertices and edges of any tetrahedral mesh. What the cut does is MAKE a cell with such vertices out of every cut cell: the cut adds the failure class
-   to cells where it did not exist. That is a cost of the idea, and it is not zero (sections 1.6 and 2.4).
-4. **What the cut does not fix, and what it makes worse.** Lines through the middle of a cut cell near an edge (item 1); zero-length step pairs go up (g family: 794 / 762 / 814 against 88 / 89 / 101 lines on the slanted block, 111,347 against 8,809 on the mini mesh; the accept, probe and rv set: 201 against 152, and 79,648 against 18,957 on the mini mesh; a line through a vertex crosses several pieces at a point); the bisector 1e-6 kind of the first version (section 1.3)
-   and, on the mini mesh, chord sums off up to 7.3e-4 on chords of tens of units (kind `g+1e-6 toward piece vertex start`; not explained, section 2.4).
-   Sequence comparisons against the reference are noisy on the mini mesh and not discriminating (section 2.3).
-5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: see section 3 (job `TIMEJOB`).
+1. **Zero failures: NO.** The cut removes the warp defect, and it ADDS failures on lines that the uncut tracker handles today.
+   - Slanted block, g family (3,136 lines per delta; delta 0.02 / 0.05 / 0.2), cut against uncut: `g+1e-6 toward piece vertex` line lost 4 / 1 / 2 against 0; start lost 9 / 7 / 8 against 0, chord sum off 7 / 5 / 9 against 0; `g+1e-9 toward piece vertex` start
+     chord sum off 14 / 12 / 8 against 0. Lines with a run of 2 or more exact zero-length steps: 794 / 762 / 814 cut against 88 / 89 / 101 uncut (longest run 6 cut; 100,000 uncut, the ping-pong of the warp).
+   - Mini mesh, 411,968 lines of the g family and the random-tilt apex lines through 500 cut cells and 500 formerly warped faces (section 2.4): cut lost 18, chord sum off 187, zero-step lines 111,347 (longest run 17), largest chord-sum error 7.3e-4; uncut lost 5,670, 15 sums off, 8,809 zero-step lines (longest run 100,000).
+   - The cut also loses lines at ZERO offset on the mini mesh (not only the offset kinds): `g toward piece vertex` line 1, `g toward edge midpoint` line 1 (section 2.4), `rv along spoke` and `rv spoke from midpoint` 2 / 2 / 2 / 3 (section 2.3).
+2. **The warp defect is gone, argued from what discriminates (not from the edge-distance split).**
+   (a) Totals, whole line sets (lost, cut against uncut): slanted accept, probe and rv set 13 / 14 / 9 against 704 / 703 / 797 (delta 0.02 / 0.05 / 0.2); slanted g set 13 / 8 / 10 against 161 / 134 / 169; mini grazing 118 against 24,502 (459,600 lines); mini g set 18 against 5,670 (411,968 lines).
+   The kinds that cross a warped face (every accept line, the probe, the rv spokes, the apex random tilts 1e-10 and 1e-7, `g toward edge midpoint` and `g toward face centroid` on the slanted block) go to 0 lost in the cut on the slanted block (sections 1.3, 1.6).
+   (b) WHERE the loss is, which does not depend on the line set: the distance of the last face crossing before the loss to the nearest edge of the traced mesh (decade bins in 1.6 and 2.4). Cut, slanted block: all 13 / 14 / 9 (accept and rv set) and all 13 / 8 / 10 (g set) lost lines end within 1e-5 of an edge, cause `NoCellContainsPoint`.
+   Cut, mini mesh: all 118 (grazing) and all 18 (g set) end within 1e-5 of an edge, cause `RecoveryFailed` (a different cause from the slanted block: the mini rows say `RecoveryFailed`, the slanted rows `NoCellContainsPoint`). Uncut: slanted 693 of 704 / 698 of 703 / 781 of 797 have the last crossing 1e-3 or more from any edge (or none), causes `NoExitFace` and the 100,000-step ping-pong; mini 23,035 of 24,502 (grazing) and 5,312 of 5,670 (g set) likewise, 14,417 and 5,300 of them the step cap.
+   (c) The controls (item 3).
+3. **What is left is the ordinary tetrahedral-mesh failure class: shown for the slanted block, NOT for the mini mesh.** On the slanted block two controls fail the same g family. The flat same-star control (`Mode::All` at delta 0, a plain tet mesh with the same vertex star and no warp anywhere): lost 11, chord sum off 21 of 3,448 lines, kinds `g+1e-6` and `g+1e-9` (the uncut mesh at delta 0 has 0).
+   An ordinary Kuhn tet mesh (6x6x4, 75 interior vertices) with the same g families about each interior vertex, 46,320 lines per jitter: jitter 0 lost 484, sum off 838; jitter 0.1 lost 512, sum off 120; every lost line ends `NoCellContainsPoint` within 1e-5 of an edge.
+   The rates per kind agree in order of magnitude (cut at delta 0.02 / Kuhn jitter 0 / Kuhn jitter 0.1: `g+1e-6` start lost 14 / 16 / 21 percent; `g+1e-6` line lost 6 / 6.8 / 3.0 percent; `g+1e-9` start chord sum off 22 / 15 / 3.3 percent).
+   On the mini mesh there is NO tet control at its scale: the loss position matches the class (all within 1e-5 of an edge), the cause label does not (`RecoveryFailed`), the chord-sum error 7.3e-4 is about 200 times larger than anything the slanted block and the controls show (about 4e-6), and the cut also loses zero-offset lines. So for the mini mesh the claim is only that the failures are not the warp (item 2); that they are the ordinary tet class is not established.
+   What the cut does is MAKE a cell with such vertices out of every cut cell: it adds the failure class to cells where it did not exist. That is a cost of the idea, and it is not zero.
+4. **What the cut does not fix, and what it makes worse.** Lines through the middle of a cut cell near an edge (item 1); zero-length step pairs go up (g family: 794 / 762 / 814 against 88 / 89 / 101 lines on the slanted block, 111,347 against 8,809 on the mini mesh; the accept, probe and rv set: 201 against 152, and 79,648 against 18,957 on the mini mesh; a line through a vertex crosses several pieces at a point;
+   the Kuhn control has 52 percent of its g lines in this class, the cut 25 percent); the bisector 1e-6 kind of 1.3; and on the mini mesh chord sums off up to 7.3e-4 (section 2.4). Sequence comparisons against the reference are noisy on the mini mesh and not discriminating (section 2.3).
+5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: see section 3.
 6. A real change is feasible inside the tracker build; it touches the state and therefore the C ABI (section 4). It would not make the grazing gate green by itself: the remaining near-edge failures need their own rule, as they do on any tet mesh,
    and the cut introduces new near-edge exposure at `g`, where the uncut tracker has none.
 
@@ -81,6 +79,8 @@ Delta 0.02: 4 cells to 44 (40 tetrahedra, 4 pyramids), 96 faces, 8 new vertices,
 
 ### 1.2 Whole set (2,496 lines per mesh: accept, probe, rv families), uncut / cut / `all`
 
+(Read the last two columns with section 1.7: the edge distance is that of the traced mesh, and for the cut it is at most 1e-6 by construction.)
+
 | mesh, mode | lost | sum_off | zero pairs | longest zero run | max sum error | hard far from every edge | hard within 1e-6 of an edge |
 |---|---|---|---|---|---|---|---|
 | delta 0, uncut (= cut) | 0 | 0 | 0 | 1 | 8.9e-16 | 0 | 0 |
@@ -111,6 +111,8 @@ or count mismatch with a clear reference; the full list of fields is in `rows.tx
 | rv bisector off 1e-6 line [32] | 0 | lost 3 | lost 3 |
 | rv bisector off 1e-6 start [32] | 0 | lost 9, sum_off 4 (13 hard) | same |
 
+(The edge distances of the bisector kinds below are the same split as 1.2; see 1.7.)
+
 Reading: the cut turns 598 lost probe lines into 0 and every accept line into 0, but it introduces failures in two kinds the uncut tracker did not fail on (bisector 1e-6, and tilt 1e-9 as chord sums),
 both within 1e-6 of an edge of the cut mesh. Delta 0 `all` loses 4 + 4 lines in the tilt +-1e-6 kind only.
 
@@ -132,7 +134,7 @@ jitter 0.1: bisector 1e-6 line lost 85, start lost 237 (+13 sums off), bisector 
 
 `g` (the centre of a cut cell, the validator's centroid of the fan polyhedron) is a new interior vertex of the cut mesh; in the uncut mesh it is an open interior point. Lines through it were not measured in the first version.
 Generator `g_cases` and `apex_cases` in `cut.rs` (the first version of these lines was the reviewer's; the generator differs in ONE rule decided from geometry before this version was run: `piece vertex toward g`
-is generated in one direction, into the cell, because the other direction is a start on a hull corner leaving the model: the review had excluded those 24 lines per delta by hand, they are now not generated; nothing is filtered after the fact):
+is generated in one direction, into the cell. The other direction (away from `g`) is, at a vertex of the model's hull, a start leaving the model (24 lost starts per delta in the review, uncut tracker too); at an interior vertex it is an ordinary line leaving the vertex outward. The rule drops all of them, 36 lines and 36 starts per delta on the slanted block, not only the 24: the reviewer's counts for that kind in both directions are in job `20261221-221255-w615-protob-review-lines2` (`piece vertex toward g start`: lost 24 per delta in cut and uncut, 0 elsewhere; line: 0). On the mini mesh the dropped direction is not covered (it is listed in section 6). The rule was decided from the geometry before this version was run; nothing is filtered after the fact):
 for each cell of the model (cut at delta 0.02, 0.05, 0.2; at delta 0 every quad is cut by `Mode::All`, the flat same-star control): from `g` toward each vertex of its pieces (including the apexes), the midpoint of each edge of its pieces, the centroid of each face of its pieces,
 48 random directions (both signs, line and start); from `g` offset 1e-9 and 1e-6 along a random perpendicular, toward each piece vertex (both signs); from each piece vertex toward `g`; and for the apex of each fanned face: along each spoke with a random perpendicular tilt of 1e-10 and 1e-7
 (4 each), toward the `g` of each of its two cells, 16 random directions. Seeds fixed (`0x0615_BEEF...`), 3,136 lines per delta. The reference is the same independent one (sorted crossings of the uncut fan surface).
@@ -204,7 +206,7 @@ Reading. (1) Kinds that cross a warped face (apex random tilts, g toward edge mi
 (2) Kinds with an offset or start of 1e-9 to 1e-6 next to `g`: the cut loses lines that the uncut tracker handles with 0 failures (the uncut `g` is an open interior point of a cell). The flat same-star control and the Kuhn control lose the same kinds at the same order of rate:
 this is the ordinary tet-vertex class. (3) The fraction of lines through `g` that have a run of zero-length steps is 25 percent in the cut (794 of 3,136), 2.8 percent in the uncut mesh (88 of 3,136): a line through a vertex crosses several pieces at one point; the Kuhn control has 52 percent (23,958 of 46,320), so the cut is no worse than a tet mesh here.
 
-Anatomy of the lost lines (`W615|g-anat|lost summary|...` in the same job): causes and the distance of the LAST crossing to the nearest edge of the traced mesh, decade bins `<1e-9, <1e-8, <1e-7, <1e-6, <1e-5, <1e-4, <1e-3, <1e-2, >=1e-2`:
+Anatomy of the lost lines (`W615|g-anat|lost summary|...` in the same job; rerun with the anatomy built into every row set in job `20261222-001511-w615-protob-slanted7`, same counts, rows `W615|lost anatomy|...`: cut, causes `NoCellContainsPoint` only; uncut g set causes `NoExitFace` 82 / 53 / 72 and the step cap 79 / 81 / 96 with 117 / 116 / 125 of 161 / 134 / 169 last crossings 1e-3 or more from any edge; accept, probe and rv set uncut 693 of 704 / 698 of 703 / 781 of 797, cut [0,0,0,6,7] / [0,0,0,4,10] / [0,0,0,4,5], all within 1e-5 of an edge): causes and the distance of the LAST crossing to the nearest edge of the traced mesh, decade bins `<1e-9, <1e-8, <1e-7, <1e-6, <1e-5, <1e-4, <1e-3, <1e-2, >=1e-2`:
 delta 0 `all` [0,0,0,9,2,0,0,0,0] (11 lost, all `NoCellContainsPoint`), delta 0.02 [0,0,0,9,4,0,0,0,0] (13), delta 0.05 [0,0,0,4,4,0,0,0,0] (8), delta 0.2 [0,0,0,8,2,0,0,0,0] (10);
 Kuhn jitter 0 [2,2,70,388,22,0,0,0,0] (484, all `NoCellContainsPoint`), jitter 0.1 [0,1,30,453,28,0,0,0,0] (512). Both end at an edge, at the scale of the offset (1e-6) of the line that was aimed there. First failing line of the g family, cut, delta 0.02 (`W615|first hard|delta 0.02|cut-g`):
 `parent 0 g+1e-6 toward piece vertex start`, o = [0.0033340525150512934, 0.6666662613696919, 0.49999943563130966], d = [0.019996, -0.799840, 0.599880]: lost after 4 steps, `NoCellContainsPoint`, last crossing 3.2e-7 from an edge.
@@ -238,7 +240,7 @@ Families as in section 0. Named reduction: the `graze.rs` probe (432 lines + 6 s
 | lost | 24,502 | 118 |
 | sum_off | 5 | 156 |
 | hard failures | 24,507 | 274 |
-| hard, within 1e-6 of an edge / far from every edge | 21,911 / 2,596 | 274 / 0 |
+| hard, within 1e-6 of an edge / far from every edge (by construction for the cut, section 1.7) | 21,911 / 2,596 | 274 / 0 |
 | hard by edge distance (decades <1e-9 ... >=1e-3) | [10988, 6721, 2211, 1991, 2121, 443, 32, 0] | [215, 17, 6, 36, 0, 0, 0, 0] |
 | lines with a run of 2 or more exact zero steps; longest run | 18,957; 100,000 | 79,648; 17 |
 | max chord-sum error | 9.2e-7 | 6.6e-6 |
@@ -285,14 +287,21 @@ Cells are `lost / chord sum off / lines with a run of 2 or more zero-length step
 
 ALL: uncut hard 5,685 (5,041 within 1e-6 of an edge, 644 far), cut hard 205 (205 within, 0 far); longest zero run 100,000 uncut and 17 cut; max chord-sum error 5.5e-7 uncut, 7.3e-4 cut. The kinds that the cut loses are the ones next to `g` (offset 1e-9 and 1e-6) and the random tilts 1e-10 of the apex
 (sum off 93 and 35: the tilt 1e-10 is below the 1e-9 comparison tolerance of the chord sum, so these are on the edge of the resolution, as for the slanted block). The first failing line of the cut: `parent 16320 g+1e-9 toward piece vertex start` (chord sum off, 3 zero steps).
-The largest chord-sum error (7.3e-4) is in the kind `g+1e-6 toward piece vertex start` (19 lines off); I did not find the line nor its mechanism (the examples printed show a piece of 1.9e-4 missing from the tracker's sequence next to a vertex); it is the largest error in this study and it is open.
+Lost lines of the cut in this set, by kind: `g+1e-6 toward piece vertex` start 15, and one each of `g toward piece vertex` line, `g toward edge midpoint` line and `g+1e-9 toward piece vertex` line (zero offset or 1e-9, not 1e-6). Their anatomy (job `20261221-231729-w615-protob-mini-colab5`, rows `W615|lost anatomy|mini g family|cut|...`): last crossing to the nearest edge by decade `<1e-9, <1e-8, <1e-7, <1e-6, <1e-5, ...`
+[0, 3, 0, 5, 10, 0, 0, 0], cause `RecoveryFailed` in all 18; for the grazing set of 2.3 the 118 lost lines are [0, 53, 42, 0, 23, 0, 0, 0], all `RecoveryFailed` (23 of them the `rv bisector off 1e-6 start` kind, last crossing between 1e-6 and 1e-5 from an edge). Uncut, the same sets: 23,035 of 24,502 and 5,312 of 5,670 have the last crossing 1e-3 or more from an edge (or none).
+The worst chord-sum line (row `W615|worst sum|...`): `parent 477427 g+1e-6 toward piece vertex start`, o = [1.8831709998991168, -1.3562926148195884, 74.06461982579816], d = [0.00137510, -0.0101781, -0.99994726], sum error 7.271e-4. The line runs almost along the vertical axis (slope 1e-2 against it) through a long thin cell.
+A lateral position error of order 1e-6 at a crossing becomes an axial error of that order divided by the slope (1e-2), which gives 1e-4 to 1e-3: this is my inference, not tested; a test would move the offset (1e-6 to 1e-8) and the tilt and look at the scaling. It is open.
 The conformity, sums and steps of 2.1 to 2.3 are unchanged.
 
 ## 3. Cost (F8)
 
-**Time per ray: OPEN.** The c3-standard-8 job (`20261221-210133-w615-protob-mini5`, 3 or more interleaved rounds, one thread) waited more than one hour in the Compute Engine queue
-(other agents' c3-highcpu-22 jobs ahead; 2 c3 CPUs free of the 8 needed) and was cancelled by me without starting. Timings are only valid on c3-standard-8 and no Colab or laptop time is quoted.
-The stage of `mini.rs` that measures it (`W615_ROUNDS`, default 5, uncut and cut interleaved on the generic ray set) did run to completion nowhere yet: the `W615_ROUNDS=0` Colab job skips it, so that code has never executed.
+**Time per ray: OPEN, the measurement is queued and has not started.** It must come from c3-standard-8 with both sides in one job; the job is `20261221-222204-w615-protob-time` (command: `job submit --profile smart-mesh --backend gce --machine c3-standard-8 --retry --time-cap 90 --env W615_ROUNDS=5 --env W615_STOP_AFTER_COST=1 --worktree . --name w615-protob-time -- 'bash docs/design/w6/w615-cut/run-mini.sh'`,
+5 interleaved rounds, one thread, uncut and cut on the 7,040 generic intervals, stopping after the cost stage). The reviewer's job `20261221-220306-w615-protob-review-time` (same machine, the full run with `W615_FACES=300`) is also queued. Both have waited since 22:03 and 22:22 on 2026-12-21 behind orpheus jobs of c3-highcpu-22 that need all 22 of the c3 CPUs
+(`job where`: 2 c3 CPUs free of the 8 needed; five jobs in line, mine fifth and sixth). When one of them finishes, `job fetch <id> <dir>` and the row to quote is `W615|mini|time median|...` of `out/rows.txt` (per round rows `W615|mini|time round k|...` beside it); nothing else in this document depends on it.
+No Colab, c3d or laptop time is quoted.
+
+The code of the stage was NOT run on c3, but it has now run to the end twice on Colab (jobs `20261221-222809-w615-protob-mini-colab4` and `20261221-231729-w615-protob-mini-colab5`: a warm-up and the rounds, with the same steps per interval as below), so the first-run bug the review feared is not there. Those Colab times are not quoted (one round, a machine that is not c3-standard-8, a shared host).
+The stage now runs right after the generic rays, before the long stages, so a failure later cannot take it with it.
 
 Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the same 7,040 generic intervals):
 
@@ -305,7 +314,7 @@ Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the 
 | vertices added | | 170,560 | |
 | tracker memory | 380,865,558 bytes | 640,206,494 bytes | 1.68 |
 
-Steps double; whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which is what the open c3 measurement is for.
+Steps double (123.58 to 246.18 per interval); whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which is what the open c3 measurement is for. Nothing is said here about the time ratio.
 
 ## 4. Design of the real change (not implemented)
 
@@ -342,6 +351,7 @@ No count was reduced by dropping lines: `skipped 0` in every row except where th
 ## 6. Not covered
 
 - Mini: the `graze.rs` probe family only on every tenth picked face; 2,000 of 91,201 faces; lines through apexes only; the g family on 500 of 79,359 cut cells and 500 apexes (stride 4 of the picked faces' left cells), no random edge-vertex lines of the uncut mesh.
+- The outward direction of `piece vertex toward g` (starts at a vertex going away from `g`) was not generated; on the mini mesh it is an ordinary interior start and is not covered.
 - The 7.3e-4 chord-sum error of the mini g family is not located (the line is not named in the rows) and not explained.
 - Lines through `g` in cells with a flat quad kept as a pyramid: `g` is the apex of that pyramid; the g family includes it (vertices of pieces), but no kind separates it.
 - The sequence reference is ambiguous for lines in a fan plane (about half of the mini lines) and unresolved reference lines are not judged; near-parallel fan triangles only partly; the 1e-9 sum tolerance equals the 1e-9 tilt, so the tilt 1e-9 sum counts are on the edge of the resolution.
@@ -359,7 +369,10 @@ No crate is edited, so no crate pin moved and `tools/cloud/run.sh crates` was no
 |---|---|
 | `20261221-205417-w615-protob-slanted4` (Colab) | all slanted numbers |
 | `20261221-205411-w615-protob-mini-colab3` (Colab) | mini correctness numbers |
-| `20261221-210133-w615-protob-mini5` (c3-standard-8) | time per ray: never started, cancelled after more than 1 hour in the queue |
+| `20261221-210133-w615-protob-mini5` (c3-standard-8) | time per ray: never started, cancelled by me after more than 1 hour in the queue |
+| `20261222-001511-w615-protob-slanted7` (Colab) | slanted: all sets with the lost anatomy and worst sum line in every row (the numbers quoted for anatomy) |
+| `20261221-231729-w615-protob-mini-colab5` (Colab, 3,302 s) | mini with the lost anatomy and the worst chord-sum line (2.3, 2.4); same counts as colab3 and colab4 |
+| `20261221-222204-w615-protob-time` (c3-standard-8) | time per ray: QUEUED, not started (section 3) |
 | `20261221-222548-w615-protob-slanted6` (Colab) | slanted g family, controls, anatomy (1.6) |
 | `20261221-222157-w615-protob-slanted5` (Colab) | same lines before the anatomy summary (same counts) |
 | `20261221-222809-w615-protob-mini-colab4` (Colab) | mini g family (2.4); reproduces 2.1 to 2.3; the cost stage ran to the end (one round, Colab: not a measurement) |
