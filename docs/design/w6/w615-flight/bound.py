@@ -77,7 +77,7 @@ def adm_reference(M, P0, P1):
 
 
 def judge_adm(iv, crit, steps, status, B):
-    r = dict(lost=status != "end", wrong=False, chord=False, repeat=status == "cap")
+    r = dict(lost=status != "end", wrong=False, chord=False, repeat=status == "cap", midend=False)
     if r["lost"]:
         return r
     total = 0.0
@@ -108,6 +108,11 @@ def judge_adm(iv, crit, steps, status, B):
             r["chord"] = True
             mid.append(any(x0 < x < x1 and c in adm and c2 in adm for x0, x1, adm in iv))
     r["midface"] = bool(mid) and all(mid) and not r["wrong"]
+    # the changes to and from the OUTSIDE lie on a critical point too (same bound): where the ray enters the mesh (after
+    # travelling outside) and where it ENDS. Without this a walk that stops in the middle of a face the line runs in passes:
+    # both the cell and the outside are admissible there.
+    ends = [math.fsum(l for _, l in steps)] + ([gap_of(steps)] if kept else [])
+    r["midend"] = any(min(abs(x - y) for y in crit) > B + 1e-9 for x in ends)
     return r
 
 
@@ -147,7 +152,7 @@ def judge_leg(ref, steps, status, ncross, runs, B):
 
 
 def failed(j):
-    return j["lost"] or j["wrong"] or j["chord"] or j["repeat"]
+    return j["lost"] or j["wrong"] or j["chord"] or j["repeat"] or j.get("midend", False)
 
 
 def walk_line(M, spec, rule, cell, B, cache):
@@ -160,16 +165,21 @@ def walk_line(M, spec, rule, cell, B, cache):
         ref = get_ref(M, cache, o, d)
         steps, status, nc, runs = run.run_ray(M, step, st)
         steps = list(steps)
+        if spec.get("scale") and rule == "today":  # today's step returns the PARAMETER as length; d is not a unit vector
+            steps = [(c, l * norm3(d)) for c, l in steps]
         if isinstance(ref, tuple):
             if ref[1] is None:
                 return "skip"
             adm = True
             j = judge_adm(ref[1][0], ref[1][1], steps, status, B)
-            j.update(info=status if status != "end" else None, err=0.0)
+            j.update(info=status if status != "end" else None, err=0.0, short=0.0)
         else:
             if ref.ambig:
                 return "skip"
             j = judge_leg(ref, steps, status, nc, runs, B)
+            # track length lost by a ray that ENDS: the reference's length in the mesh minus the walk's
+            miss = ref.total - math.fsum(l for c, l in steps if c != NONE) if status == "end" else 0.0
+            j["short"] = miss if miss > 1e-9 else 0.0
         j.update(start=cell, leg=leg, o=o, d=d, trk=run.fmt_seq(merge_thresh(steps, 1e-9)),
                  ref="admissible" if isinstance(ref, tuple) else run.fmt_seq(ref.seq))
         if failed(j) or not spec["reflect"] or status != "end":
@@ -206,7 +216,8 @@ def task(a):
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, lost=0, wrong=0, chord=0, repeat=0, skip=0, adm=0, midface=0, first=None) for r in rules}
+    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, missing=0.0,
+                   first=None) for r in rules}
     gen_none = 0
     h = hashlib.sha256()
     for i in range(lo, hi):
@@ -217,7 +228,7 @@ def task(a):
         h.update(repr(([x.hex() for x in spec["P0"]], [x.hex() for x in spec["d"]], spec["starts"])).encode())
         cache = {}
         for rule in rules:
-            worst, skip, adm = None, False, False
+            worst, skip, adm, midend, miss = None, False, False, False, 0.0
             for c in spec["starts"]:
                 res = walk_line(M, spec, rule, c, B, cache)
                 if res == "skip":
@@ -225,7 +236,9 @@ def task(a):
                     continue
                 j, legs, am = res
                 adm |= am
-                key = (failed(j), j["lost"], j["wrong"], j["repeat"], j["chord"])
+                midend |= j.get("midend", False)  # over ANY start cell, as `fail`
+                miss = max(miss, j["short"])
+                key = (failed(j), j["lost"], j["wrong"], j["repeat"], j["chord"], j.get("midend", False))
                 if worst is None or key > worst[0]:
                     worst = (key, j)
             x = acc[rule]
@@ -235,12 +248,16 @@ def task(a):
             j = worst[1]
             x["lines"] += 1
             x["adm"] += adm
+            x["fail"] += failed(j)
+            x["midend"] += midend
+            x["short"] += miss > 0
+            x["missing"] = max(x["missing"], miss)
             x["midface"] += bool(j.get("midface"))
             for f in ("lost", "wrong", "chord", "repeat"):
                 x[f] += bool(j[f])
             if failed(j) and x["first"] is None:
                 x["first"] = dict(case=case, seed=seed, kind=kind, i=i, P0=spec["P0"], d=spec["d"], start=j["start"],
-                                  leg=j["leg"], leg_o=j["o"], leg_d=j["d"], what=[f for f in ("lost", "wrong", "chord", "repeat") if j[f]],
+                                  leg=j["leg"], leg_o=j["o"], leg_d=j["d"], what=[f for f in ("lost", "wrong", "chord", "repeat", "midend") if j.get(f)],
                                   info=j["info"], err=j["err"], ref=j["ref"], trk=j["trk"])
     return a, acc, gen_none, h.hexdigest()
 
@@ -285,22 +302,24 @@ def main():
     results.sort(key=lambda x: x[0])
     agg, tot, firsts, none = {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "lost", "wrong", "chord", "repeat", "skip", "adm", "midface")
+    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short")
     for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
         hl.update(h.encode())
         none[k] = none.get(k, 0) + gn
         for r, v in acc.items():
             for key, table in (((k, r), agg), ((g, r), tot), (("all", r), tot)):
-                x = table.setdefault(key, dict.fromkeys(fields, 0))
+                x = table.setdefault(key, dict(dict.fromkeys(fields, 0), missing=0.0))
                 for f in fields:
                     x[f] += v[f]
+                x["missing"] = max(x["missing"], v["missing"])
             if v["first"] and (k.split("/")[0], r) not in firsts:
                 firsts[(k.split("/")[0], r)] = v["first"]
     cell = lambda x: "-" if not x or not (x["lines"] or x["skip"]) else (
-        f"{x['lines']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['skip']} / {x['adm']}")
+        f"{x['lines']} / {x['fail']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['midend']} / {x['skip']} / {x['adm']}")
     out = [f"# W6-16 BOUND results (geoms {a.geoms}, warps {a.warps}, offsets {a.offsets}, seeds {a.seeds}, n {a.n})", "",
-           "Each cell: judged lines / lost / wrong cell / chord (or outside distance) off / repeated / skipped (reference only: a "
-           "chord within a factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).", "",
+           "Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong cell / chord (or outside distance) off / "
+           "repeated / lines in a surface that END or ENTER away from a critical point / skipped (reference only: a chord within a "
+           "factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).", "",
            "| kind | " + " | ".join(rules) + " | not generated |", "|---|" + "---|" * (len(rules) + 1)]
     for k in kinds:
         out.append(f"| {k} | " + " | ".join(cell(agg.get((k, r))) for r in rules) + f" | {none.get(k, 0)} |")
@@ -309,6 +328,9 @@ def main():
         out.append(f"| {g} | " + " | ".join(cell(tot.get((g, r))) for r in rules) + " |")
     out += ["", "Chord failures that are only a change of side in the middle of a face the line runs in (both cells admissible), of all chord failures: "
             + ", ".join(f"{r}: {tot.get(('all', r), {}).get('midface', 0)} of {tot.get(('all', r), {}).get('chord', 0)}" for r in rules)]
+    out += ["", "Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): "
+            + ", ".join(f"{r}: {tot.get(('all', r), {}).get('short', 0)} (most missing {tot.get(('all', r), {}).get('missing', 0.0):.6g})"
+                        for r in rules)]
     out += ["", "## First failing line per (kind, rule)", ""]
     for key in sorted(firsts):
         out.append(f"- {key}: {firsts[key]}")

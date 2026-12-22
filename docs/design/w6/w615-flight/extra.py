@@ -125,8 +125,10 @@ def task(a):
                 cnt["locate says outside"] += c == NONE
                 cnt["choice not among the cells the full run started"] += c not in spec["starts"]
                 if BD.failed(res[0]):
-                    k = "midface" if res[0].get("midface") and not res[0]["lost"] else "failed"
+                    j = res[0]
+                    k = "midface" if j.get("midface") and not j["lost"] and not j.get("midend") else "failed"
                     cnt[k] += 1
+                    cnt["of the failed, end or enter mid-face"] += bool(j.get("midend"))
                     if k == "failed" and first is None:
                         first = (case, seed, kind, i, c, res[0]["info"], res[0]["trk"], res[0]["ref"])
     else:
@@ -212,8 +214,9 @@ def task(a):
                 cnt["lines " + how] += 1
                 cnt["lines"] += 1
                 if BD.failed(j):
-                    k_ = "midface" if j.get("midface") and not j["lost"] else "failed"
+                    k_ = "midface" if j.get("midface") and not j["lost"] and not j.get("midend") else "failed"
                     cnt[k_] += 1
+                    cnt["of the failed, end or enter mid-face"] += bool(j.get("midend"))
                     cnt[k_ + " " + how] += 1
                     if k_ == "failed" and first is None:
                         first = (case, seed, i, how, cell, s, j.get("info"), run.fmt_seq(merge_thresh(steps, 1e-9)))
