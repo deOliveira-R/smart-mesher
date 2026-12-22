@@ -41,10 +41,10 @@ def run_ray(M, step, st, limits=(), max_steps=300, stop_at_warped=False):
         except today.Lost as e:
             status = "lost:" + e.why
             break
-        steps.append((cell, L))
+        steps.append((NONE if end in ("enter", "limit_out") else cell, L))  # NONE: travelled outside the mesh
         c0 = traveled
         traveled += L
-        if end == "limit":
+        if end in ("limit", "limit_out"):
             li += 1
             continue
         ncross += 1

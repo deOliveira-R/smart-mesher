@@ -154,7 +154,30 @@ def geom_d(w, off):
     return m
 
 
-GEOMS = {"a": geom_a, "b": geom_b, "c": geom_c, "d": geom_d}
+def geom_e(h, off):
+    """(e) W6-16: (a) with WARPED BOUNDARY faces too (saddle bottom and top; the side walls stay planar), so the hull is
+    not convex: a line can leave the mesh and come back (the reference stops at the first exit, as a vacuum ray does)."""
+    b = Builder(off)
+    b.ref = {0: (0, 0, -0.5), 1: (0, 0, 1.0)}
+    xy = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    s = [h, -h, h, -h]
+    W = [(x, y, z) for (x, y), z in zip(xy, s)]
+    lo = [(x, y, -1 + z) for (x, y), z in zip(xy, s)]
+    hi = [(x, y, 2 - z) for (x, y), z in zip(xy, s)]
+    b.face(W, 0, 1)
+    b.face(lo, 0, NONE)
+    b.face(hi, 1, NONE)
+    for k in range(4):
+        j = (k + 1) % 4
+        b.face([lo[k], lo[j], W[j], W[k]], 0, NONE)
+        b.face([W[k], W[j], hi[j], hi[k]], 1, NONE)
+    m = b.finish("e", 2)
+    m.edges = []
+    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    return m
+
+
+GEOMS = {"a": geom_a, "b": geom_b, "c": geom_c, "d": geom_d, "e": geom_e}
 
 
 def build(name, warp, offname):

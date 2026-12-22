@@ -118,9 +118,37 @@ def decide_exit(hits, o):
     return max(best[0], 0.0), best[1]
 
 
+def complement_step(M, st, max_dist):
+    """`complement_step` + `enter_from_outside` (W6-16, for starts outside): the nearest entering crossing of the
+    boundary faces with t >= -tol; no entry ends the ray (the box exit of the real tracker is not modelled)."""
+    o, d = st.pos, st.dir
+    line = Line(o, d)
+    best = None
+    for fa in M.faces:
+        if fa.right != NONE:
+            continue
+        for j, along in M.crossings(line, fa.ix):
+            t = tri_t_float(fa, j, o, d)
+            if along or t < -TOL:
+                continue
+            if best is None or (t, fa.ix) < best:
+                best = (t, fa.ix)
+    if best is None:
+        return 0.0, "boundary"
+    t = max(best[0], 0.0)
+    if t > max_dist:
+        st.pos = madd3(o, d, max_dist)
+        return max_dist, "limit_out"
+    st.pos = madd3(o, d, t)
+    st.cell, st.entry = M.faces[best[1]].left, best[1]
+    return t, "enter"
+
+
 def step_today(M, st, max_dist):
     """One step; returns (length, end) with end in 'limit', 'face', 'boundary'. Mutates st like step_once."""
     o, d, c = st.pos, st.dir, st.cell
+    if c == NONE:
+        return complement_step(M, st, max_dist)
     if M.convex[c]:
         t, f = exit_convex(M, c, o, d, st.entry)
     else:
