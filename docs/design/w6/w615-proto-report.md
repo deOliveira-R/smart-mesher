@@ -12,9 +12,11 @@ contract or a gate. `graze_accept.rs` stays a red gate.
   - The rule as `w614-track.md` wrote it (`flight1`) fails on every geometry.
   - The repaired rule `flight2x` loses no line on the 419,987 lines of its own harness. My own 19,971 lines at new warps
     and seeds give the same result.
-  - It **loses lines that start on the mesh boundary**: 1,340 of the 1,728 audit lines at delta 0.02, and 12 of the 32
-    runs of the red gate's own cases. Today's rule handles a start on the boundary; `flight2x` has no rule for it
-    (section 3.1).
+  - It **loses lines that start on the mesh boundary**: 1,340 of the 1,728 audit lines at delta 0.02, and 12 of the 16
+    boundary-start runs of the red gate's own cases (the 16 apex starts of case C pass). Today's rule handles a start on
+    the boundary; `flight2x` has no rule for it (section 3.1).
+  - Started 1e-12 inside the boundary instead, `flight2x` passes all 32 gate runs by the gate's own criterion (ended, and
+    chord total within 1e-9 of the hull chord). So the loss is the boundary start and nothing else on these lines.
   - `flight2x` is also a different rule from the one F26 item 2 sent to the user. It needs exact crossing parameters, an
     exact tie-break for equal parameters, and the line held in every cell of a mesh that has one warped face.
 - **Cut.**
@@ -24,10 +26,11 @@ contract or a gate. `graze_accept.rs` stays a red gate.
     has none.
   - On the mini mesh, one chord-sum error of 7.3e-4 is not explained.
 
-**My recommendation:** carry the flight line forward and drop the cut as the fix. The flight rule's failure has a known,
-local cause (the boundary start). The cut's failures come with the idea itself: every cut cell gets a new interior vertex
-and the near-vertex losses that come with it. Before anything is built, the flight rule must still show what section 5
-lists.
+**My recommendation:** carry the flight line forward and do not build the cut now. The flight rule's failure has a known,
+local cause (the boundary start; with the start moved 1e-12 inside, the gate's cases pass). The cut's failures come with
+the idea itself: every cut cell gets a new interior vertex and the near-vertex losses that come with it. That choice
+reopens if the near-edge loss of today's tracker on ordinary tet meshes is fixed anyway (section 4 item 4, question 3 in
+section 7). Before anything is built, the flight rule must still show what section 5 lists.
 
 ## 2. Side by side
 
@@ -38,10 +41,10 @@ references and meshes, so compare the rows by class, not count by count.
 |---|---|---|
 | What was built | Python model of the rule (exact rationals for the decisions, IEEE doubles for positions). Nothing compiled. | Rust: the real tracker on a cut copy of the mesh, in the test tree of a cloud checkout. |
 | Meshes | 4 constructed geometries (a) to (d), one-quad fans, 4 warps (0.00775 to 0.2), origin and offset. No BEAVRS. | Slanted block (delta 0 to 0.2), the mini BEAVRS mesh (1,008,957 cells), and a Kuhn tet control mesh. |
-| Reference | Exact rational intersection with every fan triangle, plus an exact ray cast to find the cell. It shares only the mesh geometry. Independent of the rule (checked by the task reviewer and by me). | Float Moller-Trumbore on the uncut fan surface, with a winding number for the parent cell. Independent of the tracker. It has tolerances (1e-9 sum, `PIECE` 1e-6), and its sequence comparison on the mini mesh is noisy. |
+| Reference | Exact rational intersection with every fan triangle, plus an exact ray cast to find the cell. It shares only the mesh geometry. Independent of the rule: the task reviewer checked it, and I checked by grep that `reference.py` uses only the triangle list `M.all_tris`, vector helpers and `Fraction` from `core.py` (no `es()`, no `pert`, no `tie_width`). | Float Moller-Trumbore on the uncut fan surface, with a winding number for the parent cell. Independent of the tracker, as the document and the task reviewer state (I did not read `cut.rs`). It has tolerances (1e-9 sum, `PIECE` 1e-6), and its sequence comparison on the mini mesh is noisy. |
 | Failures per line kind, own harness | 0 in all 11 kinds (apex, spoke, triplane, parallel, touch, edge, start_apex, start_spoke, start_edge, limit, scatter) on 419,987 lines; worst chord error 8.9e-16. Today's rule on the same lines: 3,491 wrong cells and 177,357 lost. | Slanted block, whole set of 2,496 lines: lost 13 / 14 / 9 against 704 / 703 / 797 uncut (delta 0.02 / 0.05 / 0.2). g family of 3,136 lines: lost 13 / 8 / 10 against 161 / 134 / 169 uncut. Mini, grazing set of 459,600 lines: lost 118 against 24,502. Mini, g family of 411,968 lines: lost 18 against 5,670, with 187 chord sums off against 15 uncut. |
-| Failures the candidate adds | **Starts on the mesh boundary** (section 3.1): audit lines 1,340 of 1,728 (delta 0.02) and 1,295 of 1,728 (delta 0.2) lost, against 529 and 630 lost for today's rule; on the gate's cases A, B, B' and in-plane, 12 of 32 runs lost. On the warp-0 control, `flight2x` equals today's rule (the reviewer checked this on (a) only). | Lines near `g` with an offset of 1e-9 to 1e-6: lost 4 to 15 per kind where today's tracker loses 0. Zero-length step runs go up (794 against 88 lines). Mini: zero-offset lines are lost too, and the 7.3e-4 chord-sum error is not explained. |
-| The red gate's own cases (slanted block, delta 0.02 and 0.2) | Model of `graze_accept.rs`: case C passes; cases A, B, B' and in-plane fail from the boundary start (12 of 32 runs). Today's rule fails 17 of 32. | Rebuilt cases A, B, B', in-plane and C: 0 lost and 0 sums off at every delta, in the real tracker (my job, section 3.2). |
+| Failures the candidate adds | **Starts on the mesh boundary** (section 3.1): audit lines 1,340 of 1,728 (delta 0.02) and 1,295 of 1,728 (delta 0.2) lost, against 529 and 630 lost for today's rule; on the gate's cases A, B, B' and in-plane, 12 of 16 boundary-start runs lost. On the warp-0 control, `flight2x` equals today's rule (the reviewer checked this on (a) only). | Lines near `g` with an offset of 1e-9 to 1e-6: lost 4 to 15 per kind where today's tracker loses 0. Zero-length step runs go up (794 against 88 lines). Mini: zero-offset lines are lost too, and the 7.3e-4 chord-sum error is not explained. |
+| The red gate's own cases (slanted block, delta 0.02 and 0.2) | Model of `graze_accept.rs`: case C passes; cases A, B, B' and in-plane fail from the boundary start (12 of 16 runs). Started 1e-12 inside: 0 of 32 fail. Today's rule fails 17 of 32 (18 of 32 at the 1e-12 inset). | Rebuilt cases A, B, B', in-plane and C: 0 lost and 0 sums off at every delta, in the real tracker (my job, section 3.2). |
 | State and contract | 64 bytes added to `TrackState` and `SmrtState`: `flight_valid` u32, `flight_o` 3 f64, `flight_dir` 3 f64, `flight_t` f64, `entered_tri` u32. `entered_via` may be NONE while a line is held. | One piece index added to the state. The other option, finding the piece again from the position, is unsound at exactly the vertices and edges where the cut fails. A new build pass and a parent/piece CSR inside the tracker. |
 | Does the C interface break? | Yes. `SmrtState` grows, so the major ABI version must change. | Yes. `SmrtState` grows. |
 | Refusal of an old C client | **Not designed.** The document says an old struct "is garbage and fails the equality". But `SmrtState` is allocated by the caller, so writing a larger state into an old client's struct goes out of bounds; it does not fail a comparison. | Not designed. |
@@ -83,17 +86,25 @@ references and meshes, so compare the rows by class, not count by count.
   - `w615-proto/boundary_starts.py` breaks this down: all 1,340 are `lost:NoCell`. Every one is a ray that starts
     exactly on the box boundary, going inward.
   - Started 1e-12 or 1e-8 inside the boundary, `flight2x` ends all 1,728 rays. Only "ended" was checked, not chords.
-  - Mechanism: rule step 1, the case "net == 0 and B empty". The boundary face's entering event at s = 0 is placed ahead
-    of the start by the perturbation, so the located cell has no event behind the start. The relocation finds no other
-    cell, because there is none beyond the boundary, and the rule raises `NoCell`.
+  - Where the starts are (`w615-proto/boundary_where.py 0.02`): 1,326 of the 1,340 start exactly on a box plane, and 14 are one
+    ulp outside it (entry from outside). Of the starts exactly on a box plane, 361 end and 1,326 are lost.
+  - Mechanism: rule step 1, the case "net == 0 and B empty". The located cell has no event behind the start, the
+    relocation finds no other cell (there is none beyond the boundary), and the rule raises `NoCell`. That the boundary
+    face's event at s = 0 falls ahead of the start by the perturbation in the lost ones, and behind it in the 361 that
+    end, is my inference from this split; I did not print the event list of each line. The 14 one-ulp-outside starts
+    are an entry from outside, which the rule does not cover either.
   - The rule in section 6 of `w615-flight.md` has no case for a start on a boundary face. The document lists boundary
     starts as not covered (section 11), but section 12's "zero on everything that was run" was not run on this set.
 - **The red gate's cases** (`w615-proto/gate_model.py`: `graze_accept.rs` cases A, B, B', in-plane and C on geometry (b),
   deltas 0.02 and 0.2, started from every candidate cell):
-  - `flight2x` fails 12 of 32 runs: A, B, B' and in-plane on 3 of the 4 faces, all `NoCell` at the boundary start.
+  - Each delta has 32 runs: 16 boundary starts (A, B, B', in-plane on 4 faces) and 16 apex starts (C, both directions,
+    from both cells).
+  - `flight2x` fails 12 of the 16 boundary starts: A, B, B' and in-plane on 3 of the 4 faces, all `NoCell`.
   - It passes all 16 of the C runs.
-  - Today's rule fails 17 of 32.
-  - As modelled, `flight2x` would therefore not turn the gate green.
+  - With the start 1e-12 or 1e-8 inside the hull (`python3 gate_model.py flight2x 1e-12`), `flight2x` fails 0 of 32 by
+    the gate's criterion (ended, chord total within 1e-9 of the hull chord). Today's rule fails 18 and 17 of 32 there.
+  - Today's rule fails 17 of 32 at the boundary start.
+  - As modelled, `flight2x` would therefore not turn the gate green until it has a boundary-start rule.
 
 ### 3.2 Cut harness (cloud)
 
@@ -113,9 +124,9 @@ references and meshes, so compare the rows by class, not count by count.
    already loses lines near vertices and edges of an ordinary tet mesh (Kuhn control: 484 of 46,320 lost). The cut brings
    that class into 79,359 cells of the mini mesh where it did not exist. No change to the cut removes it; a separate fix
    of the near-edge class would be needed.
-2. **The flight line's loss has a known, local cause.** It is a missing case at a start on a boundary face, and the
-   relocation step already has the parity information to handle it. A fix is likely small, but it is not shown: it must
-   be measured, not assumed.
+2. **The flight line's loss has a known, local cause.** It is a missing case at a start on (or one ulp outside) a
+   boundary face; moved 1e-12 inside, the same gate cases pass with the gate's own criterion. A fix is likely small, but
+   it is not shown: it must be measured, not assumed.
 3. **What the cut does better, said plainly.**
    - It is real compiled code on the real mesh.
    - It is measured for time and memory.
@@ -157,3 +168,21 @@ explained, and the old-client refusal.
   and 0 sums off on every rebuilt gate case. Either name the gate case that would stay red, or correct the sentence.
 - The task reviewers' should-fix items stand: the warp-0 control command, the `reference.py` crash on in-plane lines, the
   scatter skip rule, the stale `dbg.py`, and the c3 inference about the cost per step.
+
+## 7. Questions for the user
+
+1. **Approve the next step for the flight line?** `flight2x` is not the rule F26 item 2 described; it needs more (exact
+   parameters, a parameter tie-break, the line held in every cell of a mixed mesh, 64 bytes of state).
+   Recommendation: yes to a next task, with no crate or contract change. First the boundary-start rule, then a compiled
+   prototype in the test tree on the mini BEAVRS mesh with c3 timing (section 5, items 1 to 3). The contract request
+   comes only after that, with the old-client refusal designed.
+2. **Accept that, in a mesh with one warped face, every cell runs the flight rule?** This includes the planar convex
+   cells, which lose bit identity with today's tracker and their fast exit. Geometry (d) shows that the exception
+   (planar cells keep today's code) fails.
+   Recommendation: yes in principle, conditional on the c3 timing of item 1.
+3. **Should the near-edge loss of today's tracker on ordinary tet meshes be a separate task?** The Kuhn control loses
+   484 of 46,320 lines with no warped face anywhere, and the flight rule never runs on such meshes.
+   Recommendation: yes, as its own red measurement after the flight task. If that class is fixed, the cut's main
+   objection goes away and the cut can be compared again as a cheaper option.
+4. **Keep the cut's harness?** Recommendation: yes. Its mini-mesh line sets (grazing, g family, generic rays) and the
+   Kuhn control are the test bed the compiled flight prototype should run on.

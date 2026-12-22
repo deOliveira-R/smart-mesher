@@ -1,4 +1,4 @@
-"""graze_accept.rs cases on geometry (b) under a harness rule. Start cell: for boundary starts, every candidate of
+"""usage: python3 gate_model.py <rule> [inset]. graze_accept.rs cases on geometry (b) under a harness rule. Start cell: for boundary starts, every candidate of
 near_cells (as the harness does for start_*) and also locate_exact just inside; for (C), every near cell of the apex."""
 import sys, math
 import os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'w615-flight'))
@@ -9,6 +9,7 @@ from reference import locate_exact
 from lines import near_cells
 import audit1728 as A
 rule = sys.argv[1]
+inset = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0  # start this far inside the hull (0: on the boundary, as the gate does)
 step = run.RULES[rule]
 for delta in (0.02, 0.2):
     M = build("b", delta, "origin")
@@ -23,7 +24,7 @@ for delta in (0.02, 0.2):
         cases = [("A", ap, unit3(off(tang, 1e-3))), ("B", off(ap, 1e-3), tang), ("B'", off(ap, -1e-3), tang), ("inplane", ap, tang)]
         for name, o, d in cases:
             cl = A.clip_box(o, d, (-1, -1, 0), (1, 1, 1))
-            p0 = madd3(o, d, cl[0]); want = cl[1] - cl[0]
+            p0 = madd3(o, d, cl[0] + inset); want = cl[1] - cl[0] - inset
             cands = set(near_cells(M, frs(p0), 1e-9))
             try: cands.add(locate_exact(M, frs(madd3(o, d, cl[0] + 1e-8))))
             except ArithmeticError: pass
@@ -42,6 +43,6 @@ for delta in (0.02, 0.2):
                 tot = sum(L for c, L in steps); n += 1
                 if status != "end" or abs(tot - want) > 1e-9:
                     fails.append((None, "C", c0, status, tot, want))
-    print(f"rule {rule} delta {delta}: {len(fails)} failing of {n} (case, start cell) runs; by case:",
+    print(f"rule {rule} inset {inset} delta {delta}: {len(fails)} failing of {n} (case, start cell) runs; by case:",
           {k: sum(1 for x in fails if x[1] == k) for k in ("A", "B", "B'", "inplane", "C")})
     for x in fails[:3]: print("  ", x)
