@@ -2,7 +2,8 @@
 // `run-lattice.sh` to a copy of `beavrs_graze.rs` (IN THE CLOUD CHECKOUT ONLY), so that `build`, `fan`, `face_geo`, the
 // Moller-Trumbore `mt` and the `Bnd` of that harness are reused. Rows `W616|...`. Env: `W616_MODE` = `survey` | `run`,
 // `W616_SETS` = any of `a,b,c,d,e,f,g,h,i`
-// (e to i were added after the review of the first four). The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
+// (e to i were added after the review of the first four; `j` and `el,fl,hl,il` (e, f, h, i on every warped axial plane) after
+// the second review). The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
 //
 // Reference: the meshed region is the deck's box (checked: every boundary face vertex lies on a box plane), so the reference
 // chord of a line is its analytic clip with that box. No tracker quantity enters it. It is cross-checked against the fan-triangle
@@ -360,6 +361,33 @@ mod lattice {
         carry: Option<(usize, f64, &'static str)>,
         /// Length of the step that ended `Lost`.
         lost_dist: Option<f64>,
+        /// Length of the steps (those with more than `WRONG_STEP` of it) outside the box of the cell the step names.
+        wrong: f64,
+        /// The first such step: index, cell, from, to (distances along the ray), length outside, how it ended.
+        first_wrong: Option<(usize, usize, f64, f64, f64, &'static str)>,
+    }
+
+    /// The box of a cell is grown by this before the part of a step outside it is measured, and a step counts only when more
+    /// than `WRONG_STEP` of it is outside (cm). Harness reporting thresholds, not tracker tolerances.
+    const BOX_GROW: f64 = 1e-6;
+    const WRONG_STEP: f64 = 1e-5;
+
+    /// Length of the part `[t0, t1]` of the line `p0 + t d` that lies outside the box `b` grown by `BOX_GROW`.
+    fn outside_len(b: &(V3, V3), p0: V3, d: V3, t0: f64, t1: f64) -> f64 {
+        let (mut a, mut c) = (t0, t1);
+        for k in 0..3 {
+            let (lo, hi) = (b.0[k] - BOX_GROW, b.1[k] + BOX_GROW);
+            if d[k].abs() < 1e-14 {
+                if p0[k] < lo || p0[k] > hi {
+                    return t1 - t0;
+                }
+            } else {
+                let (x, y) = ((lo - p0[k]) / d[k], (hi - p0[k]) / d[k]);
+                a = a.max(x.min(y));
+                c = c.min(x.max(y));
+            }
+        }
+        (t1 - t0) - (c - a).max(0.0)
     }
 
     /// A ray is "past its chord" when the length walked exceeds the reference chord by more than this (cm). A harness
@@ -377,8 +405,9 @@ mod lattice {
     }
 
     /// As `trace` of the grazing harness (same end rules, same cap of 100,000 steps), keeping why and where a ray was lost.
-    fn run_trace(t: &MeshTracker, p0: V3, d: V3, chord: f64, sc: &mut Scratch) -> Out {
-        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None, longest: 0.0, longest_at: (0, "none"), carry: None, lost_dist: None };
+    fn run_trace(cx: &Mesh16, p0: V3, d: V3, chord: f64, sc: &mut Scratch) -> Out {
+        let t = &cx.t;
+        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None, longest: 0.0, longest_at: (0, "none"), carry: None, lost_dist: None, wrong: 0.0, first_wrong: None };
         let st = t.init_state(Point3::new(p0[0], p0[1], p0[2]), Vector3::new(d[0], d[1], d[2]), None, sc);
         let mut st = match st {
             Ok(st) if !st.cell.is_none() => st,
@@ -404,6 +433,13 @@ mod lattice {
                 }
             };
             r.last_cell = Some(s.cell.0 as usize);
+            if let Some(b) = cx.cell_box.get(s.cell.0 as usize) {
+                let w = outside_len(b, p0, d, r.sum, r.sum + s.dist);
+                if w > WRONG_STEP {
+                    r.wrong += w;
+                    r.first_wrong.get_or_insert((r.steps, s.cell.0 as usize, r.sum, r.sum + s.dist, w, end_name(&s.end)));
+                }
+            }
             r.sum += s.dist;
             if s.dist > r.longest {
                 r.longest = s.dist;
@@ -451,6 +487,8 @@ mod lattice {
         lo: V3,
         hi: V3,
         big: f64,
+        /// Box of the vertices of every cell.
+        cell_box: Vec<(V3, V3)>,
     }
 
     /// Nearest vertex, edge, non-planar face and planar face within `R` of `p` (infinite when none), and the warp of the
@@ -530,6 +568,14 @@ mod lattice {
         flat_lost: u64,
         flat_zero: u64,
         flat_sum: u64,
+        /// Not lost, with a wrong length (`Out::wrong`); of them more than 1 cm; more than 1e-3 of the chord; in the flat part.
+        wrong: u64,
+        wrong_cm: u64,
+        wrong_rel: u64,
+        flat_wrong: u64,
+        /// Lost, with a wrong length before the loss.
+        lost_wrong: u64,
+        max_wrong: Option<(f64, String)>,
         /// Histograms of the lost rays: key "what|value".
         hist: BTreeMap<String, u64>,
         first: BTreeMap<&'static str, String>,
@@ -560,6 +606,12 @@ mod lattice {
             self.flat_lost += o.flat_lost;
             self.flat_zero += o.flat_zero;
             self.flat_sum += o.flat_sum;
+            self.wrong += o.wrong;
+            self.wrong_cm += o.wrong_cm;
+            self.wrong_rel += o.wrong_rel;
+            self.flat_wrong += o.flat_wrong;
+            self.lost_wrong += o.lost_wrong;
+            larger(&mut self.max_wrong, o.max_wrong);
             for (k, v) in o.hist {
                 *self.hist.entry(k).or_default() += v;
             }
@@ -627,7 +679,7 @@ mod lattice {
         let flat = if l.inside { !warped.meets(l.o, l.d, a, b) } else { flat };
         let rays = if l.inside { vec![(l.o, l.d)] } else { vec![(ends[0], l.d), (ends[1], neg(l.d))] };
         for (p0, d) in rays {
-            let r = run_trace(&cx.t, p0, d, b - a, sc);
+            let r = run_trace(cx, p0, d, b - a, sc);
             row.rays += 1;
             row.flat_rays += u64::from(flat);
             let what = |extra: String| format!("start {p0:?} dir {d:?} | reference chord {:.17e} | steps {} | {extra}", b - a, r.steps);
@@ -660,6 +712,26 @@ mod lattice {
                 larger(&mut row.max_walk, Some((r.sum, text.clone())));
                 if row.long.len() < LONG_KEPT {
                     row.long.push(text);
+                }
+            }
+            if let Some((i, c, from, to, w, end)) = r.first_wrong {
+                if r.lost.is_some() {
+                    row.lost_wrong += 1;
+                } else {
+                    row.wrong += 1;
+                    row.flat_wrong += u64::from(flat);
+                    row.wrong_cm += u64::from(r.wrong > 1.0);
+                    row.wrong_rel += u64::from(r.wrong > 1e-3 * (b - a));
+                    let text = what(format!(
+                        "not lost, sum {:.17e} | wrong length {:.6e} | first wrong step {i}: cell {c} from {from:.6} to {to:.6}, box {:?}, {w:.6e} outside, ends {end}",
+                        r.sum, r.wrong, cx.cell_box[c]
+                    ));
+                    *row.hist.entry(format!("wrong cell, not lost: length, decade|{}", dec(r.wrong))).or_default() += 1;
+                    row.first.entry("wrong cell").or_insert_with(|| text.clone());
+                    if r.wrong > 1.0 {
+                        row.first.entry("wrong cell over 1 cm").or_insert_with(|| text.clone());
+                    }
+                    larger(&mut row.max_wrong, Some((r.wrong, text)));
                 }
             }
             if r.zero_pairs > 0 {
@@ -695,6 +767,13 @@ mod lattice {
                     format!("warp of the nearest warped face within 1e-3|{}", if w > 0.0 { dec(w) } else { "none".into() }),
                 ] {
                     *row.hist.entry(k).or_default() += 1;
+                }
+                if class == "warped face" {
+                    // The measured edge distance beside the class: how far beyond `NEAR` these points are from an edge.
+                    *row.hist.entry(format!("warped face class: distance to nearest edge|{:.2e}", dist[1])).or_default() += 1;
+                    row.first.entry("lost on a warped face").or_insert_with(|| {
+                        what(format!("{cause} at {p:?} | distance to edge {:.17e} warped face {:.3e}", dist[1], dist[2]))
+                    });
                 }
                 if r.sum > 2.0 * (b - a) {
                     row.first.entry("lost after more than twice the chord").or_insert_with(|| {
@@ -750,8 +829,8 @@ mod lattice {
         for (k, r) in &rows {
             let key = &set.keys[*k as usize];
             println!(
-                "W616|{mesh}|{name}|{key}|rays {}|lost {}|lost at start {}|zero {}|sum {}|flat part rays {}|flat lost {}|flat zero {}|flat sum {}",
-                r.rays, r.lost, r.at_start, r.zero, r.sum, r.flat_rays, r.flat_lost, r.flat_zero, r.flat_sum
+                "W616|{mesh}|{name}|{key}|rays {}|lost {}|lost at start {}|zero {}|sum {}|flat part rays {}|flat lost {}|flat zero {}|flat sum {}|wrong {}|wrong over 1 cm {}|wrong over 1e-3 chord {}|flat wrong {}|lost with wrong {}",
+                r.rays, r.lost, r.at_start, r.zero, r.sum, r.flat_rays, r.flat_lost, r.flat_zero, r.flat_sum, r.wrong, r.wrong_cm, r.wrong_rel, r.flat_wrong, r.lost_wrong
             );
             for (h, v) in &r.hist {
                 println!("W616|{mesh}|{name}|{key}|hist|{h}|{v}");
@@ -759,7 +838,7 @@ mod lattice {
             for (h, v) in &r.first {
                 println!("W616|{mesh}|{name}|{key}|first {h}|{v}");
             }
-            for (h, m) in [("longest step", &r.max_step), ("longest walk", &r.max_walk)] {
+            for (h, m) in [("longest step", &r.max_step), ("longest walk", &r.max_walk), ("wrong length", &r.max_wrong)] {
                 if let Some((v, t)) = m {
                     println!("W616|{mesh}|{name}|{key}|first max {h}|{v:.6e} | {t}");
                 }
@@ -1123,6 +1202,44 @@ mod lattice {
         s
     }
 
+    /// (j) lines in the tangent plane of a non-planar face through its centre (the kind of the red gate `graze_accept.rs`):
+    /// 20,000 seeded draws over the non-planar faces of all levels, a random direction in the plane of the mean normal whose
+    /// first axis points to vertex 0 (not projected, so out of that plane by no more than the warp). Both ends; a draw within
+    /// `MARGIN` of an x or y box face is left out. Ported from the second review (its set `own`, N1), same seed, same lines.
+    /// `warp` is that of the unmodified mesh, the coordinates are those of the mesh that is traced.
+    fn set_j(m: &dyn MeshRead, warp: &[f64], hi: V3) -> Set {
+        let mut s = Set::new();
+        let mut rng = SplitMix64(0x5eed_0002);
+        let mut u = move || rng.unit() * 0.5 + 0.5;
+        let faces: Vec<usize> = (0..warp.len()).filter(|&f| warp[f] > 0.0).collect();
+        let k = s.key("tangent at a warped face centre, any level".into());
+        for _ in 0..20_000 {
+            let f = faces[((u() * faces.len() as f64) as usize).min(faces.len() - 1)];
+            let q = loop_pts(m, FaceIx::new(f));
+            let c = centre(&q);
+            let mut n = [0.0; 3];
+            for i in 0..q.len() {
+                n = add(n, cross(sub(q[i], c), sub(q[(i + 1) % q.len()], c)), 1.0);
+            }
+            let e1 = unit(sub(q[0], c));
+            let e2 = cross(unit(n), e1);
+            let a = u() * std::f64::consts::TAU;
+            let d = unit(add([e1[0] * a.cos(), e1[1] * a.cos(), e1[2] * a.cos()], e2, a.sin()));
+            if well_inside(c, hi) {
+                s.lines.push(Line { key: k, o: c, d, inside: false });
+            }
+        }
+        s
+    }
+
+    /// Prefix every row key of a set with a level.
+    fn at_level(mut s: Set, z: f64) -> Set {
+        for k in &mut s.keys {
+            *k = format!("z {z:.6}|{k}");
+        }
+        s
+    }
+
     // ---- the run ----------------------------------------------------------------------------------------------------------
 
     fn bbox(m: &dyn MeshRead) -> (V3, V3) {
@@ -1190,7 +1307,21 @@ mod lattice {
         let faces = Grid::new(lo, hi, &boxes);
         let warp = warps(m);
         stamp(&format!("prepare {name}"), t0);
-        Mesh16 { m, t, warp, faces, lo, hi, big }
+        let cell_box: Vec<(V3, V3)> = (0..m.count(MeshEntityKind::Cell))
+            .into_par_iter()
+            .map(|c| {
+                let (mut a, mut b) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for s in m.cell_faces(CellIx::new(c)) {
+                    let (p, q) = face_box(m, s.face().get());
+                    for k in 0..3 {
+                        a[k] = a[k].min(p[k]);
+                        b[k] = b[k].max(q[k]);
+                    }
+                }
+                (a, b)
+            })
+            .collect();
+        Mesh16 { m, t, warp, faces, lo, hi, big, cell_box }
     }
 
     /// The vertex level that is the lowest level of the most non-planar faces: the lowest such.
@@ -1286,7 +1417,7 @@ mod lattice {
     fn w616_lattice() {
         let t0 = Instant::now();
         let mode = std::env::var("W616_MODE").unwrap_or_else(|_| "survey".into());
-        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d,e,f,g,h,i".into());
+        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d,e,f,g,h,i,j,el,fl,hl,il".into());
         let has = |s: &str| sets.split(',').any(|x| x == s);
         let body = format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\n");
         let mut s = imported(&mini());
@@ -1319,6 +1450,9 @@ mod lattice {
         let cx = prepare(m, "mesh", t0);
         let warped = Warped::new(m, &cx.warp, cx.lo, cx.hi);
         let pl = planes(m, &lv);
+        // The warped axial planes: at least 1,000 vertices and the lowest level of at least one non-planar face.
+        let wp: Vec<usize> = pl.iter().map(|z| level_of(&lv, *z)).filter(|&l| per[l] > 0).collect();
+        println!("W616|warped axial planes|{}|{:?}", wp.len(), wp.iter().map(|&l| (lv[l], per[l])).collect::<Vec<_>>());
         let picks = [("bottom", 0), ("warped", lw)];
         if mode == "survey" {
             // How many lines of each set stay in the flat part (no tracing).
@@ -1365,6 +1499,23 @@ mod lattice {
             }
             if has("i") {
                 run_lines(c, &warped, mesh, "i", &set_i(mm, &lv, lw, cx.lo, cx.hi), t0);
+            }
+            if has("j") {
+                run_lines(c, &warped, mesh, "j", &set_j(mm, &cx.warp, cx.hi), t0);
+            }
+            for &l in &wp {
+                if has("el") {
+                    run_lines(c, &warped, mesh, "el", &at_level(set_e(mm, &lv, l, cx.hi), lv[l]), t0);
+                }
+                if has("fl") {
+                    run_lines(c, &warped, mesh, "fl", &at_level(set_f(mm, &lv, l, cx.hi), lv[l]), t0);
+                }
+                if has("hl") {
+                    run_lines(c, &warped, mesh, "hl", &at_level(set_h(mm, &lv, l, cx.hi), lv[l]), t0);
+                }
+                if has("il") {
+                    run_lines(c, &warped, mesh, "il", &at_level(set_i(mm, &lv, l, cx.lo, cx.hi), lv[l]), t0);
+                }
             }
         }
     }
