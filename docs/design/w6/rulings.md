@@ -733,3 +733,21 @@ about what is correct, made by the user, and not because a mesh passes.
 4. **Open from the merge run:** the restore of the validity setting after a failed run is silent; a header with
    an unknown value is ignored without a note; a doc comment in `graze_accept.rs` still says the file lives in
    the harness folder.
+
+## F29 (user, 2026-12-22): the next step on the tracker; still no contract change
+
+1. **The flight-line rule is carried forward (user, on the orchestrator's recommendation), with no contract or
+   library change yet:** (a) the rule gets its case for a start on a boundary face, for entry from outside and
+   for the restart after a reflection, and must then lose no line on the audit lines, on the model of the
+   grazing gate's cases and on the full run; (b) the rule is compiled as a prototype that lives in the test
+   tree only and is run on the mini BEAVRS mesh with the line sets of the cut task; (c) it is timed against
+   today's tracker; (d) the check that refuses a C client built against an older header is designed
+   (orchestrator's design, F26 item 5); (e) lattice lines along the axes are run on the mini BEAVRS mesh with
+   the tracker as it is.
+2. **The losses of today's tracker near edges of ordinary tetrahedral meshes are a separate task (user).** It
+   first finds out whether they have the same cause as the warp defect (the line rebuilt from a rounded point
+   at every step). If they do, one fix may cover both.
+3. **Accepted in principle, conditional on the timing of 1c (user):** in a mesh that has any non-planar face,
+   every cell runs the flight rule, the flat ones too, so their results are no longer bit-identical to today's
+   and they lose their fast exit. Meshes whose faces are all planar are not affected.
+4. **The cut is not built now.** Its harness stays as the test bed of the flight prototype.
