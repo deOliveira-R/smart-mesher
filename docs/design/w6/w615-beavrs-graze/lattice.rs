@@ -1,7 +1,8 @@
 // W6-16 LATT: structured (lattice) lines on the mini BEAVRS mesh, the tracker unchanged (ruling F29 item 1e). Appended by
 // `run-lattice.sh` to a copy of `beavrs_graze.rs` (IN THE CLOUD CHECKOUT ONLY), so that `build`, `fan`, `face_geo`, the
 // Moller-Trumbore `mt` and the `Bnd` of that harness are reused. Rows `W616|...`. Env: `W616_MODE` = `survey` | `run`,
-// `W616_SETS` = any of `a,b,c,d`. The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
+// `W616_SETS` = any of `a,b,c,d,e,f,g,h,i`
+// (e to i were added after the review of the first four). The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
 //
 // Reference: the meshed region is the deck's box (checked: every boundary face vertex lies on a box plane), so the reference
 // chord of a line is its analytic clip with that box. No tracker quantity enters it. It is cross-checked against the fan-triangle
@@ -352,13 +353,32 @@ mod lattice {
         /// Lost before the first step (the start was not located).
         at_start: bool,
         last_cell: Option<usize>,
-        /// Longest single step.
+        /// Longest single step, its index and how it ended.
         longest: f64,
+        longest_at: (usize, &'static str),
+        /// The first step that takes the running sum more than `PAST` beyond the chord: index, length, how it ended.
+        carry: Option<(usize, f64, &'static str)>,
+        /// Length of the step that ended `Lost`.
+        lost_dist: Option<f64>,
+    }
+
+    /// A ray is "past its chord" when the length walked exceeds the reference chord by more than this (cm). A harness
+    /// reporting threshold, not a tracker tolerance.
+    const PAST: f64 = 1.0;
+
+    fn end_name(e: &StepEnd) -> &'static str {
+        match e {
+            StepEnd::CellFace { .. } => "CellFace",
+            StepEnd::RegionBoundary { .. } => "RegionBoundary",
+            StepEnd::Boundary { .. } => "Boundary",
+            StepEnd::Lost(_) => "Lost",
+            _ => "other",
+        }
     }
 
     /// As `trace` of the grazing harness (same end rules, same cap of 100,000 steps), keeping why and where a ray was lost.
-    fn run_trace(t: &MeshTracker, p0: V3, d: V3, sc: &mut Scratch) -> Out {
-        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None, longest: 0.0 };
+    fn run_trace(t: &MeshTracker, p0: V3, d: V3, chord: f64, sc: &mut Scratch) -> Out {
+        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None, longest: 0.0, longest_at: (0, "none"), carry: None, lost_dist: None };
         let st = t.init_state(Point3::new(p0[0], p0[1], p0[2]), Vector3::new(d[0], d[1], d[2]), None, sc);
         let mut st = match st {
             Ok(st) if !st.cell.is_none() => st,
@@ -385,7 +405,16 @@ mod lattice {
             };
             r.last_cell = Some(s.cell.0 as usize);
             r.sum += s.dist;
-            r.longest = r.longest.max(s.dist);
+            if s.dist > r.longest {
+                r.longest = s.dist;
+                r.longest_at = (r.steps, end_name(&s.end));
+            }
+            if r.carry.is_none() && r.sum > chord + PAST {
+                r.carry = Some((r.steps, s.dist, end_name(&s.end)));
+            }
+            if matches!(s.end, StepEnd::Lost(_)) {
+                r.lost_dist = Some(s.dist);
+            }
             r.steps += 1;
             let z = s.dist == 0.0;
             r.zero_pairs += usize::from(z && prev_zero);
@@ -504,6 +533,20 @@ mod lattice {
         /// Histograms of the lost rays: key "what|value".
         hist: BTreeMap<String, u64>,
         first: BTreeMap<&'static str, String>,
+        /// Rays past their chord: the first `LONG_KEPT` of them in line order, and the two largest values seen.
+        long: Vec<String>,
+        max_step: Option<(f64, String)>,
+        max_walk: Option<(f64, String)>,
+    }
+
+    const LONG_KEPT: usize = 60;
+
+    fn larger(a: &mut Option<(f64, String)>, b: Option<(f64, String)>) {
+        if let Some((v, s)) = b {
+            if a.as_ref().is_none_or(|x| v > x.0) {
+                *a = Some((v, s));
+            }
+        }
     }
 
     impl Row {
@@ -523,6 +566,10 @@ mod lattice {
             for (k, v) in o.first {
                 self.first.entry(k).or_insert(v);
             }
+            let room = LONG_KEPT.saturating_sub(self.long.len());
+            self.long.extend(o.long.into_iter().take(room));
+            larger(&mut self.max_step, o.max_step);
+            larger(&mut self.max_walk, o.max_walk);
         }
     }
 
@@ -532,6 +579,8 @@ mod lattice {
         key: u32,
         o: V3,
         d: V3,
+        /// The ray starts at `o`, inside the box, and is traced along `d` only; otherwise `o + t d` is traced from both ends.
+        inside: bool,
     }
 
     struct Set {
@@ -573,11 +622,46 @@ mod lattice {
                 }
             }
         }
-        for (p0, d) in [(ends[0], l.d), (ends[1], neg(l.d))] {
-            let r = run_trace(&cx.t, p0, d, sc);
+        // From inside: one ray from `o`, its reference the distance to the exit.
+        let (b, a) = if l.inside { (b, 0.0) } else { (b, a) };
+        let flat = if l.inside { !warped.meets(l.o, l.d, a, b) } else { flat };
+        let rays = if l.inside { vec![(l.o, l.d)] } else { vec![(ends[0], l.d), (ends[1], neg(l.d))] };
+        for (p0, d) in rays {
+            let r = run_trace(&cx.t, p0, d, b - a, sc);
             row.rays += 1;
             row.flat_rays += u64::from(flat);
             let what = |extra: String| format!("start {p0:?} dir {d:?} | reference chord {:.17e} | steps {} | {extra}", b - a, r.steps);
+            if let Some((k, dist, end)) = r.carry {
+                let lost = r.lost.as_deref().unwrap_or("not lost");
+                let then = match r.lost_dist {
+                    _ if end == "Lost" => "it is itself the Lost step".to_owned(),
+                    Some(x) if k + 2 == r.steps && x == 0.0 => "ordinary step, the next step is Lost with dist 0".to_owned(),
+                    Some(x) => format!("ordinary step, Lost later (that step's dist {})", if x == 0.0 { "0" } else { "not 0" }),
+                    None if r.lost.is_some() => format!("ordinary step, later {lost}"),
+                    None => "ordinary step, the ray was not lost".to_owned(),
+                };
+                let z = add(p0, d, r.sum);
+                let text = what(format!(
+                    "{lost} | walked {:.6e} | longest step {:.6e} (step {} of {}, ends {}) | step past the chord: {} of {}, {dist:.6e}, ends {end}; {then} | reached {z:?}",
+                    r.sum, r.longest, r.longest_at.0, r.steps, r.longest_at.1, k, r.steps
+                ));
+                for h in [
+                    format!("past the chord by more than 1 cm|{}", if r.lost.is_some() { "lost" } else { "not lost" }),
+                    format!("past the chord: walked, decade|{}", dec(r.sum)),
+                    format!("past the chord: longest step, decade|{}", dec(r.longest)),
+                    format!("past the chord: longest step is|{}", if r.longest > (b - a) + PAST { "itself longer than the chord" } else { "not longer than the chord" }),
+                    format!("past the chord: longest step ends|{}", r.longest_at.1),
+                    format!("past the chord: the step past it ends|{end}"),
+                    format!("past the chord: then|{then}"),
+                ] {
+                    *row.hist.entry(h).or_default() += 1;
+                }
+                larger(&mut row.max_step, Some((r.longest, text.clone())));
+                larger(&mut row.max_walk, Some((r.sum, text.clone())));
+                if row.long.len() < LONG_KEPT {
+                    row.long.push(text);
+                }
+            }
             if r.zero_pairs > 0 {
                 row.zero += 1;
                 row.flat_zero += u64::from(flat);
@@ -675,6 +759,14 @@ mod lattice {
             for (h, v) in &r.first {
                 println!("W616|{mesh}|{name}|{key}|first {h}|{v}");
             }
+            for (h, m) in [("longest step", &r.max_step), ("longest walk", &r.max_walk)] {
+                if let Some((v, t)) = m {
+                    println!("W616|{mesh}|{name}|{key}|first max {h}|{v:.6e} | {t}");
+                }
+            }
+            for (i, t) in r.long.iter().enumerate() {
+                println!("W616|{mesh}|{name}|{key}|first past {i}|{t}");
+            }
         }
         stamp(&format!("{mesh} {name}"), t0);
     }
@@ -704,7 +796,7 @@ mod lattice {
                     if axis == 2 {
                         for &x in &across {
                             for &y in &across {
-                                s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d });
+                                s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d, inside: false });
                             }
                         }
                     } else {
@@ -712,7 +804,7 @@ mod lattice {
                             for &z in &za {
                                 let mut o = [lo[0], lo[1], z + off];
                                 o[1 - axis] = c + off;
-                                s.lines.push(Line { key: k, o, d });
+                                s.lines.push(Line { key: k, o, d, inside: false });
                             }
                         }
                     }
@@ -759,7 +851,7 @@ mod lattice {
                 let ct = if st == 1.0 { 0.0 } else { (1.0 - st * st).sqrt() };
                 for &z in &zs {
                     for &(p, d) in &tracks {
-                        s.lines.push(Line { key: k, o: [p[0], p[1], z], d: [d[0] * st, d[1] * st, ct] });
+                        s.lines.push(Line { key: k, o: [p[0], p[1], z], d: [d[0] * st, d[1] * st, ct], inside: false });
                     }
                 }
             }
@@ -808,7 +900,7 @@ mod lattice {
                             out += 1;
                             continue;
                         }
-                        s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d: [0.0, 0.0, 1.0] });
+                        s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d: [0.0, 0.0, 1.0], inside: false });
                     }
                     if off == 0.0 {
                         println!("W616|set c|layer {ln} (z {:.6})|{sn}|points {}|on or beside the box faces, not used {out}", lv[l], set.len());
@@ -840,11 +932,191 @@ mod lattice {
             for &z0 in pl {
                 let z = z0 + off;
                 for &c in &across {
-                    s.lines.push(Line { key: kx, o: [lo[0], c, z], d: [1.0, 0.0, 0.0] });
-                    s.lines.push(Line { key: kx, o: [c, lo[1], z], d: [0.0, 1.0, 0.0] });
+                    s.lines.push(Line { key: kx, o: [lo[0], c, z], d: [1.0, 0.0, 0.0], inside: false });
+                    s.lines.push(Line { key: kx, o: [c, lo[1], z], d: [0.0, 1.0, 0.0], inside: false });
                 }
                 for &(p, d) in &tracks {
-                    s.lines.push(Line { key: kc, o: [p[0], p[1], z], d: [d[0], d[1], 0.0] });
+                    s.lines.push(Line { key: kc, o: [p[0], p[1], z], d: [d[0], d[1], 0.0], inside: false });
+                }
+            }
+        }
+        s
+    }
+
+    // ---- the sets added after the review (their definitions are fixed here, before their first run) ----------------------
+
+    type P3 = [u64; 3];
+    fn bits3(p: V3) -> P3 {
+        p.map(f64::to_bits)
+    }
+    fn of_bits(p: P3) -> V3 {
+        p.map(f64::from_bits)
+    }
+
+    /// Not within `MARGIN` of an x or y box face.
+    fn well_inside(p: V3, hi: V3) -> bool {
+        p[0].abs() < hi[0] - MARGIN && p[1].abs() < hi[1] - MARGIN
+    }
+
+    fn centre(q: &[V3]) -> V3 {
+        q.iter().fold([0.0; 3], |a, p| add(a, *p, 1.0 / q.len() as f64))
+    }
+
+    /// An edge as the pair of its ends, ordered by bit pattern.
+    fn edge_key(a: V3, b: V3) -> (P3, P3) {
+        let (a, b) = (bits3(a), bits3(b));
+        if a <= b { (a, b) } else { (b, a) }
+    }
+
+    /// The faces whose lowest vertex is on level `l`: their loop and whether the whole face lies in the level (a cap face).
+    fn faces_on(m: &dyn MeshRead, lv: &[f64], l: usize) -> Vec<(Vec<V3>, bool)> {
+        (0..m.count(MeshEntityKind::Face))
+            .filter(|&f| level_of(lv, face_box(m, f).0[2]) == l)
+            .map(|f| {
+                let q = loop_pts(m, FaceIx::new(f));
+                let cap = q.iter().all(|p| level_of(lv, p[2]) == l);
+                (q, cap)
+            })
+            .collect()
+    }
+
+    /// (e) rays that START INSIDE: at the vertices, cap face centres, side face centres and edge midpoints of the level, six
+    /// directions, one sense.
+    fn set_e(m: &dyn MeshRead, lv: &[f64], l: usize, hi: V3) -> Set {
+        let mut pts: [BTreeSet<P3>; 4] = Default::default();
+        for v in 0..m.count(MeshEntityKind::Vertex) {
+            let p = pt(m, v);
+            if level_of(lv, p[2]) == l {
+                pts[0].insert(bits3(p));
+            }
+        }
+        for (q, cap) in faces_on(m, lv, l) {
+            pts[if cap { 1 } else { 2 }].insert(bits3(centre(&q)));
+            for i in 0..q.len() {
+                let (a, b) = edge_key(q[i], q[(i + 1) % q.len()]);
+                let (a, b) = (of_bits(a), of_bits(b));
+                pts[3].insert(bits3([0, 1, 2].map(|k| 0.5 * (a[k] + b[k]))));
+            }
+        }
+        let r2 = std::f64::consts::FRAC_1_SQRT_2;
+        let dirs: [(&str, V3); 6] = [
+            ("+z", [0.0, 0.0, 1.0]),
+            ("-z", [0.0, 0.0, -1.0]),
+            ("+x", [1.0, 0.0, 0.0]),
+            ("-y", [0.0, -1.0, 0.0]),
+            ("45 degrees", [r2, r2, 0.0]),
+            ("generic (0.3,-0.5,0.7)", unit([0.3, -0.5, 0.7])),
+        ];
+        let mut s = Set::new();
+        for (name, set) in ["vertex", "cap face centre", "side face centre", "edge midpoint"].iter().zip(&pts) {
+            for (dn, d) in dirs {
+                let key = s.key(format!("{name}|direction {dn}"));
+                for p in set.iter().map(|b| of_bits(*b)).filter(|p| well_inside(*p, hi)) {
+                    s.lines.push(Line { key, o: p, d, inside: true });
+                }
+            }
+        }
+        s
+    }
+
+    /// (f) lines ALONG the edges of the level: each distinct cap edge, column edge (changes z, runs less than 1e-3
+    /// horizontally, lower end on the level) and side face diagonal (both, of the quadrilaterals), both ends away from the
+    /// x and y box faces.
+    fn set_f(m: &dyn MeshRead, lv: &[f64], l: usize, hi: V3) -> Set {
+        let mut edges: [BTreeSet<(P3, P3)>; 3] = Default::default();
+        for f in 0..m.count(MeshEntityKind::Face) {
+            let q = loop_pts(m, FaceIx::new(f));
+            for i in 0..q.len() {
+                let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                let low = if a[2] <= b[2] { a[2] } else { b[2] };
+                if (a[2] - b[2]).abs() > 1e-9 && (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-3 && level_of(lv, low) == l {
+                    edges[1].insert(edge_key(a, b));
+                }
+            }
+        }
+        for (q, cap) in faces_on(m, lv, l) {
+            if cap {
+                for i in 0..q.len() {
+                    edges[0].insert(edge_key(q[i], q[(i + 1) % q.len()]));
+                }
+            } else if q.len() == 4 {
+                edges[2].insert(edge_key(q[0], q[2]));
+                edges[2].insert(edge_key(q[1], q[3]));
+            }
+        }
+        let mut s = Set::new();
+        for (name, set) in ["cap edge", "column edge", "side face diagonal"].iter().zip(&edges) {
+            let key = s.key(format!("along a {name}"));
+            for (a, b) in set {
+                let (a, b) = (of_bits(*a), of_bits(*b));
+                if well_inside(a, hi) && well_inside(b, hi) {
+                    s.lines.push(Line { key, o: a, d: unit(sub(b, a)), inside: false });
+                }
+            }
+        }
+        s
+    }
+
+    /// (g) vertical lines in the grid wall planes x or y = +-0.61015 and their pin shifts, at P/64 along the plane.
+    fn set_g(lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        let w = 0.61015;
+        for c in [-w - PIN, -w, w, w - PIN, PIN - w, PIN + w] {
+            if c.abs() >= hi[0] - MARGIN {
+                continue;
+            }
+            let kx = s.key(format!("plane x = {c:+.5}"));
+            let ky = s.key(format!("plane y = {c:+.5}"));
+            for j in grid(PIN / 64.0, hi[0]) {
+                s.lines.push(Line { key: kx, o: [c, j, lo[2]], d: [0.0, 0.0, 1.0], inside: false });
+                s.lines.push(Line { key: ky, o: [j, c, lo[2]], d: [0.0, 0.0, 1.0], inside: false });
+            }
+        }
+        s
+    }
+
+    /// (h) horizontal rows of side face centres of the level: in the plane of the face (along its longest horizontal edge),
+    /// x-parallel and y-parallel, each through the centre.
+    fn set_h(m: &dyn MeshRead, lv: &[f64], l: usize, hi: V3) -> Set {
+        let mut s = Set::new();
+        let kp = s.key("in the plane of the side face".into());
+        let kx = s.key("x-parallel".into());
+        let ky = s.key("y-parallel".into());
+        for (q, cap) in faces_on(m, lv, l) {
+            let c = centre(&q);
+            if cap || !well_inside(c, hi) {
+                continue;
+            }
+            let mut best: V3 = [0.0; 3];
+            for i in 0..q.len() {
+                let e = sub(q[(i + 1) % q.len()], q[i]);
+                if e[0].hypot(e[1]) > best[0].hypot(best[1]) {
+                    best = [e[0], e[1], 0.0];
+                }
+            }
+            s.lines.push(Line { key: kp, o: c, d: unit(best), inside: false });
+            s.lines.push(Line { key: kx, o: c, d: [1.0, 0.0, 0.0], inside: false });
+            s.lines.push(Line { key: ky, o: c, d: [0.0, 1.0, 0.0], inside: false });
+        }
+        s
+    }
+
+    /// (i) vertical lines through the vertices of the level with INDEPENDENT offsets of x and y.
+    fn set_i(m: &dyn MeshRead, lv: &[f64], l: usize, lo: V3, hi: V3) -> Set {
+        let mut xy: BTreeSet<[u64; 2]> = BTreeSet::new();
+        for v in 0..m.count(MeshEntityKind::Vertex) {
+            let p = pt(m, v);
+            if level_of(lv, p[2]) == l && well_inside(p, hi) {
+                xy.insert([p[0].to_bits(), p[1].to_bits()]);
+            }
+        }
+        let mut s = Set::new();
+        for off in [1e-12, 1e-9, 1e-6, 1e-3] {
+            for (name, dx, dy) in [("x only", off, 0.0), ("y only", 0.0, off), ("x and -y", off, -off), ("0.8,0.6", 0.8 * off, 0.6 * off)] {
+                let key = s.key(format!("offset {off:e}|{name}"));
+                for b in &xy {
+                    let (x, y) = (f64::from_bits(b[0]), f64::from_bits(b[1]));
+                    s.lines.push(Line { key, o: [x + dx, y + dy, lo[2]], d: [0.0, 0.0, 1.0], inside: false });
                 }
             }
         }
@@ -1014,7 +1286,7 @@ mod lattice {
     fn w616_lattice() {
         let t0 = Instant::now();
         let mode = std::env::var("W616_MODE").unwrap_or_else(|_| "survey".into());
-        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d".into());
+        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d,e,f,g,h,i".into());
         let has = |s: &str| sets.split(',').any(|x| x == s);
         let body = format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\n");
         let mut s = imported(&mini());
@@ -1078,6 +1350,21 @@ mod lattice {
             }
             if has("d") {
                 run_lines(c, &warped, mesh, "d", &set_d(&pl, cx.lo, cx.hi), t0);
+            }
+            if has("e") {
+                run_lines(c, &warped, mesh, "e", &set_e(mm, &lv, lw, cx.hi), t0);
+            }
+            if has("f") {
+                run_lines(c, &warped, mesh, "f", &set_f(mm, &lv, lw, cx.hi), t0);
+            }
+            if has("g") {
+                run_lines(c, &warped, mesh, "g", &set_g(cx.lo, cx.hi), t0);
+            }
+            if has("h") {
+                run_lines(c, &warped, mesh, "h", &set_h(mm, &lv, lw, cx.hi), t0);
+            }
+            if has("i") {
+                run_lines(c, &warped, mesh, "i", &set_i(mm, &lv, lw, cx.lo, cx.hi), t0);
             }
         }
     }

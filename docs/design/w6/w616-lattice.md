@@ -9,7 +9,7 @@ by `run-lattice.sh` in the cloud checkout only).
 Two rules (c, d) were restated after the first survey job (no ray traced): job `20261222-013452-w616-latt-survey` showed 6,611
 distinct vertex z levels, 5,995 of them with 10 vertices or fewer, so "layer" and "plane" could not mean "any level".
 
-Everything below is in the commit that precedes the first job. Nothing is filtered after a run.
+The list below, up to "Added after the review", is in the commit that precedes the first job. Nothing is filtered after a run.
 
 - Mesh: as W6-15 (prism strategy, all volumes, then `mesh.preserve_volume` on the cylinder faces). Tracker at planarity 1e-9.
 - Seed `0x6160000000000001` (only the 16 heights of set b and the reference self-check draw from it).
@@ -36,6 +36,23 @@ Everything below is in the commit that precedes the first job. Nothing is filter
   last cell and the decade of the distance to the nearest edge. For vertical lines through vertices the distance to an edge
   is zero along the whole line, so the cause and the control, not the edge distance, separate the classes there.
 - Not judged: the cell of each chord (W6-15 showed the check is noise on lines riding faces).
+
+**Added after the review of sets a to d** (the review ran its own lines, job `20261222-065617-w616-latt-rev-own4`, and found
+kinds that lose lines and were in no set). The definitions are in `lattice.rs` and in the commit that precedes their first
+job; they are ported from the review's harness, with each line taken once (the review repeated shared edges). All use the
+warped level of set c, points and edges of the mesh being traced, and leave out what lies within 0.01 of an x or y box face.
+
+- (e) rays that start INSIDE, traced one way: from the vertices, cap face centres, side face centres and edge midpoints of
+  the level, along +z, -z, +x, -y, 45 degrees and one generic direction (0.3, -0.5, 0.7).
+- (f) lines along edges, both ways: every distinct cap edge, column edge and side face diagonal (both).
+- (g) vertical lines in the grid-wall planes x or y = +-0.61015 and their pin shifts, at P/64.
+- (h) horizontal rows of side face centres: in the plane of the face, x-parallel, y-parallel.
+- (i) vertical lines through the vertices with independent offsets 1e-12, 1e-9, 1e-6, 1e-3: x only, y only, (x, -y),
+  (0.8, 0.6) times the offset.
+
+New records for every set: rays that walk more than 1 cm past their reference chord (a harness reporting threshold), the
+longest step of such a ray and how it ended, the step that took it past the chord and what followed, the largest step and
+walk per row, and the first 60 such rays of a row.
 
 ## 2. The control
 

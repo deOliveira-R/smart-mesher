@@ -11,7 +11,7 @@ rows, hist, first = {}, defaultdict(int), {}
 for path in sys.argv[1:]:
     for line in open(path):
         f = line.rstrip("\n").split("|")
-        if len(f) < 5 or f[0] != "W616" or f[1] not in ("mesh", "straight") or f[2] not in ("a", "b", "c", "d"):
+        if len(f) < 5 or f[0] != "W616" or f[1] not in ("mesh", "straight") or f[2] not in tuple("abcdefghi"):
             continue
         i = next(i for i, x in enumerate(f) if i >= 3 and (x == "hist" or x.startswith("first ") or re.fullmatch(r"rays \d+", x)))
         ident, tag = (f[1], f[2], tuple(f[3:i])), f[i]
@@ -42,7 +42,8 @@ def grouped(mesh, st, part):
     return out
 
 
-NAMES = {"a": ["axis", "pitch", "offset"], "b": ["angles", "polar"], "c": ["layer", "subset", "offset"], "d": ["directions", "offset"]}
+NAMES = {"a": ["axis", "pitch", "offset"], "b": ["angles", "polar"], "c": ["layer", "subset", "offset"], "d": ["directions", "offset"],
+         "e": ["subset", "direction"], "f": ["edges"], "g": ["plane"], "h": ["direction"], "i": ["offset", "shift"]}
 for st, names in NAMES.items():
     for mesh in ("mesh", "straight"):
         if not any((m, s) == (mesh, st) for m, s, _ in rows):
