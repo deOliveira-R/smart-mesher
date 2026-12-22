@@ -295,7 +295,7 @@ def main():
                             n = len(LN.fixed_lines(build(g, w, o), k))
                             tasks += [(g, w, o, 0, k, lo, min(lo + 50, n), rules) for lo in range(0, n, 50)]
                         continue
-                    if (k.startswith("touch_hull") and g not in LN.NONCONVEX) or (g == "f" and not k.startswith("touch_hull")):
+                    if (k.startswith("touch_hull") and (g not in LN.NONCONVEX or w == 0)) or (g == "f" and not k.startswith("touch_hull")):
                         continue
                     for s in seeds:
                         tasks.append((g, w, o, s, k, 0, a.n, rules))
