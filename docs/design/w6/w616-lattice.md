@@ -54,6 +54,24 @@ New records for every set: rays that walk more than 1 cm past their reference ch
 longest step of such a ray and how it ended, the step that took it past the chord and what followed, the largest step and
 walk per row, and the first 60 such rays of a row.
 
+**Added after the second review** (commit `ee1039b9`, before its first job `20261222-095116-w616-latt-fix3`; nothing
+filtered, no earlier line or count changed). The review ran its own jobs `20261222-090720-w616-latt-rev2` and
+`20261222-093838-w616-latt-rev3c`.
+
+- **Cell check, a column of every set and both meshes.** For every step, the length of its part of the reference line
+  (`start + t dir`, `t` from the sum before the step to the sum after it) that lies outside the box of the vertices of the
+  cell the step names, the box grown by 1e-6 cm; a step counts when more than 1e-5 cm of it is outside. Both numbers are
+  harness reporting thresholds taken from the review, not tracker tolerances. "Wrong cell" below means such a length; "over
+  1 cm" and "over 1e-3 of the chord" add it over the ray. A lost ray is counted apart. The check can only miss: a wrong
+  cell whose box still holds the segment passes it. **It cannot judge the rows shifted by 1e-6 cm** (a, c, d, i): such a
+  line runs on the margin of the box of the cell across the face, so rounding decides; those rows are reported apart.
+- (j) lines in the tangent plane of a non-planar face through its centre, the kind of the red gate: the review's 20,000
+  seeded draws over the non-planar faces of all levels, random in-plane direction, same seed and lines.
+- (el, fl, hl, il) sets e, f, h, i again on **every warped axial plane**: the vertex levels with at least 1,000 vertices
+  from which at least one non-planar face starts. There are 15 (11 with 4,356 to 9,794 such faces, 4 with 53 to 60).
+- For the class "warped face" the measured distance to the nearest edge is recorded beside it. The class limit (1e-6) is
+  unchanged.
+
 ## 2. The control
 
 **The mesher cannot produce an all-flat mesh of this fixture** as far as we know: the warp comes from near-coincident cap
@@ -96,12 +114,14 @@ in the two first runs together, on 4 and on 8 threads):
 | `20261222-054136-w616-latt-final4` | c3d-standard-4 | `30a4e81a` (submitted at `6caeb42f`; the harness folder is identical) | where along the chord |
 | `20261222-060430-w616-latt-records` | c3d-standard-8 | `3240b4b6` | first-step losses, sign of the difference |
 | `20261222-061301-w616-latt-records2` | c3d-standard-8 | `e0bfd25e` | the rays that walked more than twice their chord |
-| `20261222-083013-w616-latt-fix2` | c3d-standard-4 | `38c2ae66` | **all nine sets**, both meshes, the long-walk records (`W616_MODE=run`, no `W616_SETS`) |
+| `20261222-083013-w616-latt-fix2` | c3d-standard-4 | `38c2ae66` | all nine sets, both meshes, the long-walk records (`W616_MODE=run`, no `W616_SETS`) |
+| `20261222-095116-w616-latt-fix3` | c3d-standard-8 | `ee1039b9` | **everything**: sets a to j and el to il, both meshes, the cell check (same command) |
 
 The job summaries print the base commit `a6d8f322`, because unpushed commits travel as a patch; the commit of the harness is
-the one above. The records were added after the counts were known; they filter and change nothing. In the last job the 536
-count rows of sets a to d are byte-equal to the earlier ones, so the records of step lengths changed no count. Numbers of
-sets e to i and of the long walks are from `20261222-083013-w616-latt-fix2`.
+the one above. The records were added after the counts were known; they filter and change nothing. In `fix2` the 536 count
+rows of sets a to d are byte-equal to the earlier ones. In `fix3` all 652 count rows of `fix2` (its first nine columns:
+rays to flat sum) are byte-equal, on another thread count. Numbers of the long walks are from `fix2`; every number of the
+cell check, of set j, of the warped axial planes and of the edge distances is from `20261222-095116-w616-latt-fix3`.
 
 First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-latt-cd` (c, d), harness `f246f93a`, command
 `W616_MODE=run W616_SETS=a,b|c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`; tables by
@@ -109,21 +129,30 @@ First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-
 
 ### 4.1 In plain words
 
-A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays. The lines that sit on the
-lattice and on the mesh edges suffer most.
+A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays, **and on many rays that are not
+lost the tracker names a cell the ray is not in**. No error is raised for those: the step lengths add up to the chord.
 
-- **The worst rates are along edges:** 4,777 of 22,142 traces along cap edges are lost (22%), 2,038 of 8,082 along column
-  edges (25%), 8,665 of 50,584 along side face diagonals (17%). Then vertical lines in the grid-wall planes (510 of 4,584,
-  11%) and vertical tallies on a coarse lattice grid (at pitch P/2, 16 of 50).
-- **Worse than a missing rest: the tracker hands the caller a step that is wildly too long, as a successful step.** The
-  largest single step is **4.3e16 cm** (a line along a column edge of a box 460 cm high). In every one of the 1,592 rays that
-  walked more than 1 cm past their reference chord, the excess arrives in ordinary steps (`CellFace` or `RegionBoundary`, the
-  state moved into a next cell); the `Lost(RecoveryFailed)` comes on the **next** step, with dist 0. So a caller who throws
-  away the `Lost` step still keeps the wrong length. In the plain vertical tallies (set c) the largest step is 7.4e6 cm, and
-  36 rays at offset 0 end more than 1 cm past their chord (11 of them more than twice).
-- **Rays that start inside are lost too**, often on their first step: 11,134 of 338,262 (3.3%) from vertices, face centres
-  and edge midpoints of one warped level.
-- **Moving off the lattice helps less than the equal shifts suggested.** A vertical line through a warped-level vertex moved
+- **Silent wrong cells** (section 4.8). Rays that are not lost, with more than 1 cm of their length given to a cell whose box
+  does not hold it: axis tallies (set a) 7; vertical lines at mesh features (c) 1,761 of 1,601,857; rays that start inside
+  (e) 359; along edges (f) 54; grid-wall planes (g) 13; independent offsets (i) 1,054. More than 1e-3 of the chord wrong:
+  c 2,289, e 6,547 of 327,128 (2.0%), f 2,912 of 65,328, h 141, i 1,462. The largest: one step of 269.5 cm given to a cell
+  that ends 9.6 cm from the start; 388 cm of a 460 cm chord on a line along a column edge. Characteristic tracks (b): none
+  found. On the straightened mesh: none (outside the rows shifted by 1e-6).
+- **Lost rays, by where they run.** The rates depend strongly on the axial plane, and the most warped plane (z = 88.44, the
+  one sets e, f, h, i used at first) is **not** the worst: it is the mildest of the 11 heavily warped planes for set e.
+  Over those 11 planes (section 4.9): rays starting inside at vertices, face centres and edge midpoints lose **3.3% to 28%**;
+  lines along cap edges **19% to 99.8%** (22,087 of 22,142 at z = 40.52); along column edges 12% to 28%; along side face
+  diagonals 10% to 21%; rays along +x from cap face centres up to 99.8%. The 4 planes with only 53 to 60 non-planar faces
+  lose 0.2% to 0.3% of set e.
+- **Lines tangent to a warped face at its centre** (set j, the red gate's kind) lose **4,651 of 37,964 (12%)**, in the face
+  interior: 4,419 walk until the cap of 100,000 steps, 232 stop with `RecoveryFailed` (section 4.10).
+- **Vertical lines.** In the grid-wall planes 510 of 4,584 (11%); vertical tallies on a coarse lattice grid (pitch P/2) 16
+  of 50.
+- **The tracker also hands the caller steps that are wildly too long, as successful steps.** The largest single step is
+  **4.3e16 cm** (a line along a column edge of a box 460 cm high). In every one of the 1,592 rays of sets a to i that walked
+  more than 1 cm past their reference chord, the excess arrives in ordinary steps (`CellFace` or `RegionBoundary`); the
+  `Lost(RecoveryFailed)` comes on the **next** step, with dist 0.
+- **Moving off the lattice helps less than the equal shifts suggested.** A vertical line through a vertex of z = 88.44 moved
   by 1e-3 cm in y alone is still lost in 201 of 8,082 cases (2.5%); moved in a general direction, in none.
 - **Characteristic tracks at generic angles** lose about 1.5 traces in 10,000, and not in the middle: 403 of the 445 have
   walked their whole chord and report `Lost` instead of the boundary, the other 42 are within 1e-6 cm of the far side.
@@ -143,6 +172,8 @@ None of these lines is lost on the same mesh with its columns made vertical (sec
 | g vertical in grid-wall planes | 4,584 | 510 (11%) | 16 | 0 | none | 0 / 0 / 0 |
 | h rows of side face centres | 85,362 | 409 (0.48%) | 2,711 | 0 | 1,764 / 0 | 0 / 10,736 / 0 |
 | i independent offsets | 129,312 | 2,787 (2.2%) | 2,555 | 0 | 1,608 / 0 | 0 / 0 / 0 |
+
+These columns do not show the rays that are not lost and name a wrong cell: section 4.8.
 
 Every start point was located (`init_state` gave a cell). Losses on the first step from the entry point do exist and are
 counted in section 4.5. Reference intervals were never ambiguous by construction.
@@ -208,7 +239,7 @@ Bottom level 2,734, warped level 2,265 (a vertical line runs the whole height, s
 
 **d.** x- and y-parallel 682 of 86,112 (0.79%), 4 angles per octant 1,907 of 741,312 (0.26%).
 
-**e, rays that start inside** (lost / rays; all located, "nothing walked" counts the rays lost on their first step):
+**e, rays that start inside**, z = 88.44 (the other planes: section 4.9; lost / rays; all located, "nothing walked" counts the rays lost on their first step):
 
 | start | +z | -z | +x | -y | 45 deg | (0.3,-0.5,0.7) | nothing walked |
 |---|---|---|---|---|---|---|---|
@@ -219,7 +250,8 @@ Bottom level 2,734, warped level 2,265 (a vertical line runs the whole height, s
 
 **f, along edges** (lost / traces): cap edges 4,777 / 22,142; column edges 2,038 / 8,082; side face diagonals 8,665 / 50,584.
 **h, horizontal rows of side face centres** (of 28,454 traces each): in the plane of the face 201, x-parallel 76, y-parallel
-132; on the first step at an edge of the box face 151, 76, 85; on a warped face away from edges and vertices 3, 0, 3.
+132; on the first step at an edge of the box face 151, 76, 85. The harness puts 3, 0, 3 of them in the class "warped face":
+**they are edge losses too**, their points being 1.0000000003e-6 from an edge, just beyond the class limit of 1e-6.
 **g, vertical lines in the grid-wall planes** (lost of 382 per plane):
 
 | plane at | -1.86999 | -0.64969 | -0.61015 | 0.61015 | 0.64969 | 1.86999 |
@@ -254,13 +286,16 @@ The warp class and the near-edge class, separated:
   The straightened mesh is exactly flat, but it also straightens the slightly slanted column edges, and the "flat" cells of
   the real mesh are flat only to 1e-9. So its 0 does not tell "the cell is on the non-planar path" apart from "the line is
   beside a slanted edge".
-- **On the warped mesh, sets a to d: at edges and vertices, hardly ever in face interiors.** The loss is `RecoveryFailed`, and in c 14 rays
-  reach the cap of 100,000 steps (10 to 999 cm short of their chord; all on lines through vertices at offset 0). So the
-  lattice losses go with the warp, mostly at vertices and edges of warped cells. Among the lines of sets a to d, 4 traces
-  of c end on a warped face away from edges and vertices (26 on a flat face, 46 off all faces). This says nothing about lines
-  through face centres in general: lines that were aimed at them do lose in sets e and h (table below; 6 traces of h and 19
-  rays of e end on a warped face, many rays of e on a flat face).
-  Whether the mechanism is that of the red gate, and whether its fix removes these, is open.
+- **On the warped mesh, sets a to i: mostly at vertices and edges.** (In e and f many rays also stop on a flat face or off
+  all faces, table below; 456 rays of e from side face centres are lost on their first step, inside a face.) The loss is `RecoveryFailed`, and in c 14 rays reach the cap of
+  100,000 steps (10 to 999 cm short of their chord; all on lines through vertices at offset 0). **The class "warped face" of
+  these nine sets is not a face-interior class:** all 36 of its rays (c 4, e 19, f 5, h 6, i 2) have their point between
+  1.0e-6 and 1.34e-6 cm from an edge, that is, edge losses just beyond the class limit (job `fix3`; the limit is not moved,
+  the distance is stated beside the class). So in sets a to i, with e, f and h at z = 88.44, no ray is lost on a warped
+  face away from an edge (on other planes set f has some, section 4.9).
+- **Lines that are aimed at face interiors do lose there:** set j (section 4.10), 4,626 of its 4,651 losses on a warped face,
+  4,624 of them with no edge within 1e-3 cm. Whether the mechanism is that of the red gate, and whether its fix removes
+  these, was not traced in exact arithmetic and is open.
 - The warp that suffices is tiny: every decade from 1e-9 (the planarity tolerance) to 1e-5 loses.
 
 Chord sums: over the bound on rays that were not lost 836 (a), 657 (b), 1,330 (d), none on the straightened mesh. The first
@@ -291,6 +326,9 @@ They are small, and they are over the bound.
 | g | 8 | 499 | 0 | 3 | 0 | 0 |
 | h | 0 | 402 | 6 | 0 | 1 | 312 |
 | i | 805 | 1,947 | 2 | 5 | 28 | 0 |
+
+The "warped face" column of this table and of the one of sets a to d is within 1.34e-6 cm of an edge in every row (above):
+read it as edge.
 
 Warp of the last cell: as in sets a to d, every decade from 1e-9 to 1e-5; a flat last cell in 143 of e's lost rays, 218 of
 f's, 1 of h's, none of g's and i's.
@@ -366,6 +404,8 @@ because they come from two subsets):
 | h | lost | (1.88976, -0.62992, 93.23291666666667); -x | RecoveryFailed on the first step, on an edge of the box face, warp 9.1e-6 |
 | i | lost (of x only 1e-9; not the first in set order) | (1e-9, -0.62992, 0); +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
 
+The first rays of the wrong-cell kind and of set j are in sections 4.8 and 4.10.
+
 The summaries of the jobs carry the first ray of each kind per (set, subset, offset), with 17 digits, and the first 60 rays
 past their chord of each row (`first past`); `lattice_tables.py <summary.txt>` prints them, with the largest step and walk
 over all rows (`max longest step`, `max longest walk`) and the class histograms.
@@ -373,26 +413,151 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 ### 4.7 What a user meets today
 
 - **Axis-parallel tallies, plots, ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries, grid
-  walls or mesh vertices: rays abort with `Lost`. At pitch P/2 about one vertical ray in three; at P/64 one in 260.
-- **A tally that adds step lengths as they come takes wrong lengths before it sees any error.** A step far longer than the
-  box arrives as an ordinary step, and `Lost` only after it (section 4.5). Checking each step's length against the model does
-  not catch all of them (many such steps are shorter than the chord); only the position or the running sum against the
-  bounds of the model does, and then the whole ray has to be discarded. Every trace here calls `step` with the limit
-  `INFINITY`: these are the lengths a caller without a limit of its own receives.
-- **A source or a collision point inside the mesh** that lies on a vertex, face centre or edge midpoint of a warped level:
-  3.3% of the rays of set e are lost, half of them before walking anything. Exact points like these arise from plots and
-  from tallies placed on the lattice; a random collision site does not land there.
+  walls or mesh vertices: rays abort with `Lost` (at pitch P/2 about one vertical ray in three; at P/64 one in 260), and a
+  few that complete put centimetres of track in the wrong cell (7 rays of set a at P/64; 1 in 900 of the vertical lines of
+  set c).
+- **A tally that trusts the tracker is wrong without any error.** On the silent rays of section 4.8 every step is an ordinary
+  one, the sum equals the chord, the position stays inside the model, and the track length goes to the wrong
+  cell (and material). **No check on the running sum or the position against the bounds of the model finds them.** Only a
+  check of each step against the named cell does (does the segment lie in that cell?); the box check used here is such a
+  check, and it is only a lower bound.
+- **A tally that adds step lengths as they come also takes wrong lengths before it sees an error** on the lost rays: a step far
+  longer than the box arrives as an ordinary step, and `Lost` only after it (section 4.5). The running sum against the model
+  chord shows these, and then the whole ray has to be discarded. Every trace here calls `step` with the limit `INFINITY`:
+  these are the lengths a caller without a limit of its own receives.
+- **A source or a collision point inside the mesh** that lies on a vertex, face centre or edge midpoint of a warped plane:
+  3.3% to 28% of the rays of set e are lost, depending on the plane (the 11 heavily warped ones), and 0.3% to 6% of those not
+  lost have more than 1e-3 of their length in a wrong cell. Exact points like these arise from plots and from tallies
+  placed on the lattice; a random collision site does not land there.
 - **A method-of-characteristics sweep** with cyclic tracking: about 1 trace in 6,700 (445 of 2,989,056), at every angle
-  count tried, ends `Lost` at the far boundary instead of reaching it. A sweep that treats that as an error stops; one that
-  drops the track biases the flux; one that keeps the segments still has no boundary event to reflect from.
+  count tried, ends `Lost` at the far boundary instead of reaching it; no wrong cell was found on these tracks. A sweep that
+  treats `Lost` as an error stops; one that drops the track biases the flux; one that keeps the segments still has no
+  boundary event to reflect from.
 - Shifting a grid by the same 1e-6 in both coordinates removes the losses of set a. A shift in one coordinate does not
   (section 4.3), and it is not a repair: a user has no way to know which positions are bad.
 
+### 4.8 Wrong cells (job `20261222-095116-w616-latt-fix3`)
+
+Rays **not lost**, rows not shifted by 1e-6 (a, c, d, i), with a wrong-cell length (section 1); "lost" counts the lost rays
+that already had one before the loss.
+
+| set | not lost | any | over 1 cm | over 1e-3 of the chord | largest (cm) | lost, with a wrong cell before |
+|---|---|---|---|---|---|---|
+| a | 1,123,486 | 12 | 7 | 12 | 10.3 | 37 |
+| b | 2,988,611 | 0 | 0 | 0 | | 0 |
+| c | 1,601,857 | 4,243 | 1,761 | 2,289 | 272 | 138 |
+| d | 641,306 | 16 | 0 | 6 | 0.0065 | 84 |
+| e | 327,128 | 7,221 | 359 | 6,547 | 260 | 2,966 |
+| f | 65,328 | 3,727 | 54 | 2,912 | 358 | 2,644 |
+| g | 4,074 | 401 | 13 | 20 | 19.2 | 3 |
+| h | 84,953 | 142 | 0 | 141 | 0.39 | 73 |
+| i | 94,515 | 2,906 | 1,054 | 1,462 | 104 | 133 |
+| j | 33,313 | 17 | 0 | 0 | 0.0062 | 0 |
+
+- On the warped planes (section 4.9) the largest is 388 cm (a column edge at z = 402.39).
+- **The straightened mesh: none** in these rows.
+- **The rows shifted by 1e-6, not judged** (the line is on the margin): wrong-cell rays c 2,250, of which 1,928 meet no
+  warped cell and are the margin itself; d 5; i 549 (21 flat). On the straightened mesh 1 ray of d and 180 of il, all in
+  these rows. The other rows have no flat-part ray with a wrong cell.
+
+First ray over 1 cm of each set, in set order, mesh as it is (start; direction). "Step k" counts from 0; the cell's box is
+that of its vertices.
+
+| set | ray | the first wrong step | wrong length of the ray (cm) |
+|---|---|---|---|
+| a | (0, -1.8700750000000002, 0); +z | step 51 of 59: 409.457 to 416.474 in cell 395958, box z 402.39 to 411.81 | 4.67 |
+| c | (0, -1.86999, 460); -z | step 50 of 55: 409.896 to 424.272 in cell 370936, box z 40.52 to 50.10 | 4.79 |
+| e | (0.47934929731928555, 0.8954481376594445, 88.44083333333333); +z, from inside | step 32 of 45: 276.284 to 289.664 in cell 937452, box z 364.73 to 374.14; `RegionBoundary` | 3.96 |
+| f | (-0.3646746876864396, -1.88976, 88.44083333333333); (0.5324801546694735, 0.8464424876405802, 0) | step 108 of 140: 1.752 to 3.688 in cell 234056 | 1.92 |
+| g | the ray of c above (plane y = -1.86999) | | 4.79 |
+| i | (0.026528260870565163, -0.649690737798632, 0); +z (x shifted 1e-12) | step 11 of 57: 78.857 to 90.534 in cell 374702, box z 78.86 to 88.44 | 2.09 |
+
+The two largest of one kind, from inside and from the entry (both found by the review):
+
+- (0.6585958604657617, -0.032598510031047766, 88.44083333333336); +z, from inside. **Step 0 is 269.51 cm**, all given to cell
+  115439, whose box ends at z = 98.025; it ends `RegionBoundary`. The ray then finishes at the boundary, 18 steps, sum
+  371.5592 = chord. Wrong length 259.9 cm.
+- (1.6076764007674234, -0.9627596484034137, 0); +z (set c, offset 0). Step 16 runs from 88.441 to 104.997 in cell 477741,
+  whose box ends at z = 98.025, and ends `RegionBoundary`. Sum 460 = chord. Wrong length 24.7 cm.
+
+### 4.9 Every warped axial plane (job `20261222-095116-w616-latt-fix3`)
+
+Sets e, f, h, i (definitions unchanged) on each of the 15 planes. Lost rays; on the straightened mesh every entry is 0. No
+lost ray is in the flat part.
+
+| z of the plane | non-planar faces from it | e: lost | f: cap edges | f: column edges | f: diagonals | h | i | e: +x from vertices / from cap face centres |
+|---|---|---|---|---|---|---|---|---|
+| 40.5200 | 7,833 | 96,017 of 338,262 (28.4%) | 22,087 (99.8%) | 2,171 (26.9%) | 8,902 (17.6%) | 67 (0.0785%) | 3,469 (2.68%) | 90.1% / 99.8% |
+| 50.1042 | 7,833 | 69,797 of 338,262 (20.6%) | 16,469 (74.4%) | 1,965 (24.3%) | 8,299 (16.4%) | 155 (0.182%) | 4,159 (3.22%) | 85.6% / 79.9% |
+| 59.6883 | 7,833 | 27,034 of 338,262 (7.99%) | 8,737 (39.5%) | 2,025 (25.1%) | 8,409 (16.6%) | 287 (0.336%) | 4,017 (3.11%) | 31.6% / 31.5% |
+| 69.2725 | 7,833 | 36,638 of 338,262 (10.8%) | 4,169 (18.8%) | 1,910 (23.6%) | 8,229 (16.3%) | 146 (0.171%) | 4,016 (3.11%) | 18.5% / 11.9% |
+| 78.8567 | 7,833 | 44,373 of 338,262 (13.1%) | 14,802 (66.9%) | 1,811 (22.4%) | 7,957 (15.7%) | 35 (0.041%) | 4,046 (3.13%) | 77.5% / 13.7% |
+| 88.4408 | 9,794 | 11,134 of 338,262 (3.29%) | 4,777 (21.6%) | 2,038 (25.2%) | 8,665 (17.1%) | 409 (0.479%) | 2,787 (2.16%) | 17.1% / 10.8% |
+| 364.7250 | 8,115 | 47,849 of 564,702 (8.47%) | 13,372 (30.9%) | 1,761 (11.9%) | 8,319 (9.62%) | 231 (0.178%) | 2,268 (0.958%) | 29.9% / 39.4% |
+| 374.1412 | 4,356 | 23,895 of 162,288 (14.7%) | 2,302 (21.4%) | 941 (22.9%) | 4,730 (19.7%) | 38 (0.0947%) | 2,070 (3.15%) | 25.7% / 20.6% |
+| 374.1707 | 53 | 905 of 289,296 (0.313%) | 25 (0.113%) | 54 (0.703%) | 86 (0.194%) | 18 (0.0269%) | 57 (0.0464%) | 0% / 0% |
+| 383.5574 | 4,356 | 42,223 of 162,288 (26%) | 8,566 (79.6%) | 998 (24.3%) | 4,878 (20.3%) | 148 (0.369%) | 2,128 (3.24%) | 86.9% / 90.7% |
+| 383.6165 | 53 | 792 of 289,296 (0.274%) | 19 (0.0862%) | 58 (0.755%) | 97 (0.219%) | 15 (0.0225%) | 58 (0.0472%) | 0% / 0% |
+| 392.9736 | 4,356 | 28,956 of 162,288 (17.8%) | 5,426 (50.4%) | 1,017 (24.8%) | 4,561 (19%) | 188 (0.468%) | 2,119 (3.22%) | 66.2% / 70.5% |
+| 393.0623 | 53 | 623 of 289,296 (0.215%) | 29 (0.132%) | 103 (1.34%) | 84 (0.189%) | 20 (0.0299%) | 66 (0.0537%) | 0% / 0% |
+| 402.3898 | 5,429 | 11,014 of 162,288 (6.79%) | 3,415 (31.7%) | 1,143 (27.8%) | 5,036 (21%) | 168 (0.419%) | 1,501 (2.28%) | 42.9% / 10.3% |
+| 402.5080 | 60 | 671 of 289,296 (0.232%) | 19 (0.0862%) | 209 (2.72%) | 125 (0.282%) | 5 (0.00749%) | 63 (0.0513%) | 0% / 0% |
+
+Not lost, wrong cell: rays over 1 cm / over 1e-3 of the chord, of the rays not lost. The last column is on the margin and
+not judged (section 1); on the 4 planes with few warped faces it is all there is of set i.
+
+| z of the plane | e | f | h | i without 1e-6 | i at 1e-6 |
+|---|---|---|---|---|---|
+| 40.5200 | 314 / 701 of 242,245 | 420 / 452 of 47,648 | 0 / 155 of 85,295 | 1,331 / 1,751 of 93,899 | 210 / 226 of 31,944 |
+| 50.1042 | 293 / 8,002 of 268,465 | 520 / 1,716 of 54,075 | 0 / 153 of 85,207 | 2,187 / 2,981 of 93,129 | 389 / 410 of 32,024 |
+| 59.6883 | 299 / 18,806 of 311,228 | 676 / 5,699 of 61,637 | 0 / 132 of 85,075 | 2,312 / 3,120 of 93,253 | 392 / 417 of 32,042 |
+| 69.2725 | 279 / 10,866 of 301,624 | 676 / 4,713 of 66,500 | 2 / 138 of 85,216 | 2,374 / 3,163 of 93,287 | 410 / 433 of 32,009 |
+| 78.8567 | 270 / 6,615 of 293,889 | 690 / 2,087 of 56,238 | 0 / 287 of 85,327 | 2,324 / 3,113 of 93,261 | 368 / 395 of 32,005 |
+| 88.4408 | 359 / 6,547 of 327,128 | 54 / 2,912 of 65,328 | 0 / 141 of 84,953 | 1,054 / 1,462 of 94,515 | 384 / 393 of 32,010 |
+| 364.7250 | 377 / 3,077 of 516,853 | 672 / 689 of 121,028 | 0 / 50 of 129,483 | 1,306 / 1,726 of 175,565 | 448 / 462 of 58,999 |
+| 374.1412 | 84 / 5,228 of 138,393 | 327 / 2,382 of 30,911 | 0 / 59 of 40,102 | 1,481 / 1,911 of 47,391 | 117 / 125 of 16,267 |
+| 374.1707 | 145 / 165 of 288,391 | 10 / 15 of 73,887 | 2 / 6 of 66,780 | 0 / 0 of 92,103 | 490 / 490 of 30,720 |
+| 383.5574 | 74 / 1,284 of 120,065 | 258 / 671 of 24,442 | 0 / 68 of 39,992 | 1,484 / 1,913 of 47,347 | 118 / 126 of 16,253 |
+| 383.6165 | 163 / 190 of 288,504 | 11 / 16 of 73,878 | 0 / 3 of 66,783 | 0 / 0 of 92,102 | 466 / 466 of 30,720 |
+| 392.9736 | 91 / 4,317 of 133,332 | 183 / 1,145 of 27,880 | 0 / 206 of 39,952 | 1,429 / 1,857 of 47,349 | 114 / 120 of 16,260 |
+| 393.0623 | 251 / 290 of 288,673 | 19 / 24 of 73,836 | 1 / 5 of 66,778 | 0 / 0 of 92,094 | 489 / 489 of 30,720 |
+| 402.3898 | 93 / 4,845 of 151,274 | 52 / 1,720 of 29,290 | 1 / 212 of 39,972 | 771 / 971 of 47,935 | 113 / 113 of 16,292 |
+| 402.5080 | 101 / 106 of 288,625 | 49 / 55 of 73,699 | 1 / 2 of 66,793 | 0 / 0 of 92,097 | 331 / 331 of 30,720 |
+
+The class "warped face" on these planes: el 19, hl 9 and il 76 rays, all within 2.4e-6 cm of an edge (edge losses); fl 105
+rays, of which 19 are within 2e-6 cm and others, lines along side face diagonals, are farther (up to 8.5e-4 cm or with no
+edge within 1e-3 cm): those are face-interior losses.
+
+Totals: el 441,921 lost of 4,400,610; fl 200,795 of 1,081,072; hl 1,930 of 1,069,638; il 32,824 of 1,767,136. Why z = 40.52
+and 383.56 are so much worse than 88.44 was not examined.
+
+### 4.10 Lines tangent to a warped face (set j, job `20261222-095116-w616-latt-fix3`)
+
+| mesh | traces | lost | step cap 100,000 | `RecoveryFailed` | class at the point reached | wrong cell, not lost |
+|---|---|---|---|---|---|---|
+| as it is | 37,964 | 4,651 (12%) | 4,419 | 232 | warped face 4,626, edge 25 | 17 (none over 1e-3 of the chord) |
+| straightened | 37,964 | 0 | 0 | 0 | | 0 |
+
+- 4,624 of the 4,626 have no edge within 1e-3 cm; the other two are 5.0e-6 and 5.4e-6 cm from one. So this kind loses inside
+  the face.
+- Every one is short of its chord when it stops, most by 1 to 10 cm. Warp of the last cell: 1e-9 to 1e-5.
+- First lost ray: (1.88976, 0.6441627237022802, 77.16525490886156); (-0.18347415905753395, 0.07144430189979883,
+  0.9804248796742059). Chord 17.434522 cm; 100,000 steps, sum 6.612945, stopped at (0.67646, 1.11662, 83.64875), 7e-16 cm
+  from a face of warp 1.95e-7.
+- First ray not lost with a wrong cell: (1.88976, 1.8703252917232718, 393.8431115710559); (-0.2814614840687311,
+  1.3235640163131149e-6, 0.9595725261719803): 1.5e-4 cm at step 29.
+- 100,000 steps is the harness's cap. What such a trace does after it was not looked at; a caller needs a cap of its own.
+- This is the kind of line the red gate holds, found losing on this mesh. The mechanism was not traced.
+
 ## 5. Not covered
 
-- The cell of each chord was not judged. So a step that is too long but keeps the ray inside its chord end is invisible:
-  the 1,592 rays past their chord are a lower bound on the rays that receive a wrong step.
-- Sets e, f, h and i use the warped level only; set c two levels; g the P/64 positions only.
+- The cell of each step is judged only by the box of the cell (section 4.8): a lower bound. A wrong cell whose box holds the
+  segment passes. The exact parity check of W6-15 was not used (noise on lines riding faces).
+- Rows shifted by 1e-6 cm are not judged by that check.
+- Sets e, f, h, i were run on the 15 warped axial planes; **not on the warped levels between planes** (of the 91,201
+  non-planar faces the planes hold the lowest vertex of 75,790). Only set j reaches the others. Set c uses two levels; g the
+  P/64 positions only.
+- Set j: one seed, 20,000 draws, one in-plane direction per draw, line through the vertex mean of the face.
 - Independent offsets: vertical lines through warped-level vertices only, four forms of shift, one general direction.
 - Lines on or beside the box faces (within 0.01) are in none of the nine sets. The review ran some (job
   `20261222-065617-w616-latt-rev-own4`): vertical lines 1e-3, 1e-6, 1e-9 inside a box face lose 334, 668, 167 of 7,682;
@@ -405,7 +570,7 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 - Characteristic tracks: one spacing (0.05; 0.2 in set d), starts at the laydown's mid points.
 - No timing. No second platform (x86 only).
 - The x/y asymmetry of set a and of set g.
-- Whether `RecoveryFailed` and the long steps here have the cause of the grazing defect (the line rebuilt from a rounded
+- Whether `RecoveryFailed`, the step-cap walks of set j, the long steps and the wrong cells here have the cause of the grazing defect (the line rebuilt from a rounded
   point): not traced in exact arithmetic.
 
 ## 6. Harness changes and the case that forced each
@@ -419,6 +584,11 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 - After the review: sets e to i (section 1), committed before their first job (`38c2ae66`), with the records of the steps
   past the chord. The report had given the first long walk of a row as if it were the largest (4,097 cm) and had not recorded
   which step carried it.
+
+- After the second review (section 1): the cell check, because rays that are not lost and whose sum is exact give length to
+  a cell the ray has left; set j, because no set held lines inside a warped face; e, f, h, i on every warped axial plane,
+  because one level's rates were given as the worst and are not; the measured edge distance beside the class "warped face",
+  because its rays were 1e-6 cm from an edge.
 
 Nothing was filtered or re-weighted after a run. No tolerance of the tracker moved. No crate file is committed, so
 `run.sh crates` and `downstream` have nothing to check; no pin and no expected row moves.
