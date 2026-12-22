@@ -352,11 +352,13 @@ mod lattice {
         /// Lost before the first step (the start was not located).
         at_start: bool,
         last_cell: Option<usize>,
+        /// Longest single step.
+        longest: f64,
     }
 
     /// As `trace` of the grazing harness (same end rules, same cap of 100,000 steps), keeping why and where a ray was lost.
     fn run_trace(t: &MeshTracker, p0: V3, d: V3, sc: &mut Scratch) -> Out {
-        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None };
+        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None, longest: 0.0 };
         let st = t.init_state(Point3::new(p0[0], p0[1], p0[2]), Vector3::new(d[0], d[1], d[2]), None, sc);
         let mut st = match st {
             Ok(st) if !st.cell.is_none() => st,
@@ -383,6 +385,7 @@ mod lattice {
             };
             r.last_cell = Some(s.cell.0 as usize);
             r.sum += s.dist;
+            r.longest = r.longest.max(s.dist);
             r.steps += 1;
             let z = s.dist == 0.0;
             r.zero_pairs += usize::from(z && prev_zero);
@@ -608,6 +611,12 @@ mod lattice {
                     format!("warp of the nearest warped face within 1e-3|{}", if w > 0.0 { dec(w) } else { "none".into() }),
                 ] {
                     *row.hist.entry(k).or_default() += 1;
+                }
+                if r.sum > 2.0 * (b - a) {
+                    row.first.entry("lost after more than twice the chord").or_insert_with(|| {
+                        what(format!("{cause} after sum {:.17e}, longest single step {:.6e}, at {p:?} | class {class} | warp of the last cell {cw:.3e}", r.sum, r.longest))
+                    });
+                    *row.hist.entry(format!("walked more than twice the chord, by cause|{cause}")).or_default() += 1;
                 }
                 if !arrived {
                     row.first.entry("lost in flight").or_insert_with(|| {
