@@ -121,17 +121,39 @@ no tolerance.
 
 **Step 1 on a held line whose state is the outside** (after a Limit in the outside): d1 / d2, consumed = START.
 
-**Which face a ray of length 0 reports** (d2, state in a cell). Only the caller's action (mirror, vacuum) reads it; no
-chord and no cell depends on it. Among the boundary faces within `tol` of `pos`: the face of the last leaving event
-behind START if `d . n > 0` for its plane normal `n`; else the face with the largest `d . n > 0` (lowest id on a tie);
-else none. The second choice is needed where the perturbed line passes just outside a hull edge and crosses NEITHER
-face (forced by `reflect/edge` on geometry (a), offset, seed 1, line 2: without it the mirrored ray bounced for ever
-on the edge x = 99.1, y = 98.7).
+**What a ray of length 0 does (d2), exactly.** The tracker's step is a BOUNDARY step of length 0. In every case `pos` is
+not rewritten, the cell of the state is not changed, `flight_valid = 0`, `entered_tri` = none, and **`entered_via` is the
+face chosen below or NONE, never what it held before.**
+
+* state in the OUTSIDE: `entered_via` = NONE. No face.
+* state in a cell, choose the face. Candidates: the boundary faces that have a fan triangle within `tol` of `pos`. (i) The
+  face of the last LEAVING boundary event behind START (last in the total order), if it is a candidate and `d . n > 0` for
+  its plane normal `n` (the face's mean plane, pointing out of the mesh: `f_plane`). (ii) Else the candidate with the
+  largest `d . n > 0`, the lowest face id on a tie. (iii) Else NONE.
+* **what the caller gets with a face:** that face, its surface and its boundary action, as for any boundary step.
+* **what the caller gets with NONE:** a ray that has left the mesh with no face, no surface and no boundary action. A
+  vacuum ray loses nothing (it has no length left in the mesh). **At a reflective wall the particle is lost: there is no
+  face to mirror on, although the ray does leave.** An implementation must not fill in the previous face.
+
+(ii) is needed where the perturbed line passes just outside a hull edge and crosses NEITHER face (forced by
+`reflect/edge` on geometry (a), offset, seed 1, line 2: without it the mirrored ray bounced for ever on the edge x = 99.1,
+y = 98.7). (iii) is reached where `d` goes out through a fan triangle of a WARPED face whose mean plane says `d . n <= 0`
+(section 8.2). Witness: f/0.05/offset, seed 1, `reflect/edge`, line 80. After the first mirror, on face 2, `d` points
+into face 2 (`d . n = -0.37`) and out through triangle 3 of face 99 (+0.016); the mean plane of face 99 gives -0.012.
+
+**A change of the harness, not of the rule** (stage 8). The text above said "else none" before; the harness wrote
+`entered_via` only when it found a face, so the OLD face stayed: on the witness that is face 2, the one just mirrored on,
+and `bound.py` mirrored on it again, back and forth, for ever (60 legs run). The harness now does what the text says, and
+`bound.py` fails a reflected leg that ends with no face (`noface`): without that flag such a line would pass, since its
+last leg of length 0 agrees with the reference. Consequences: section 8.2 and section 8.3.
 
 **THIS USES `tol` IN A DECISION, so it is named:** size `tol` = `tol.linear` (1e-6, the same value `locate` already uses
 to enumerate). It decides only which face's action is applied to a ray with no length in the mesh. It cannot turn a
 failing chord or cell into a passing one: the exact reference has no chord there either, and the next leg is judged
 against its own reference.
+
+**Question for the orchestrator:** should (iii) be a typed error (a lost particle with its cause) rather than a boundary
+step with no face? Today's `StepEnd::Boundary` carries a face, a surface and an action.
 
 **Why the cell and the outside agree.** On the perturbed surface every event is one object with one place in one order.
 An interior event is in two cells' lists with opposite senses, so in the sum of `net(c)` over ALL cells it cancels:
