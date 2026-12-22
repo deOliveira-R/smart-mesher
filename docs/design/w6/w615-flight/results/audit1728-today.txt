@@ -1,0 +1,3 @@
+delta 0.0 rule today: 0 lost of 1632 lines (audit, Rust tracker: delta 0 -> 0 of 1728, 0.02 -> 598 of 1728, 0.2 -> 655 of 1728)
+delta 0.02 rule today: 529 lost of 1728 lines (audit, Rust tracker: delta 0 -> 0 of 1728, 0.02 -> 598 of 1728, 0.2 -> 655 of 1728)
+delta 0.2 rule today: 630 lost of 1728 lines (audit, Rust tracker: delta 0 -> 0 of 1728, 0.02 -> 598 of 1728, 0.2 -> 655 of 1728)
