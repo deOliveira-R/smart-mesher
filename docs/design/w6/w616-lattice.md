@@ -70,18 +70,29 @@ and `20261222-014314-w616-latt-survey2` (command `W616_MODE=survey bash docs/des
 
 ## 4. Results
 
-Jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-latt-cd` (c, d), harness `f246f93a`, command
+**Final job** `20261222-054136-w616-latt-final4` (c3d-standard-4, all four sets, harness `30a4e81a`): all 536 count rows
+equal those of the two first jobs below (which ran on 8 threads), and it adds where along its chord each lost ray was.
+Command: `W616_MODE=run W616_SETS=a,b,c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`.
+
+First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-latt-cd` (c, d), harness `f246f93a`, command
 `W616_MODE=run W616_SETS=a,b|c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`; tables by
 `lattice_tables.py <summary.txt>...`. A "ray" below is one trace (each line is traced from both ends).
 
 ### 4.1 In plain words
 
-A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays. It is the lines that sit exactly on
-the lattice that suffer: vertical tallies or plot rays at pin centres and pin boundaries are the worst case. At a grid of
-half the pin pitch, 16 of the 50 vertical rays are lost (32%); 32 of the 50 are in columns with warped cells, so half of
-those die. Finer grids dilute the rate (P/8: 4.4%, P/64: 0.38% of vertical rays at offset 0) and a generic pitch of 0.1 cm
-loses none of the vertical ones. A lost ray is a `Lost(RecoveryFailed)` step: the tally misses the rest of the line.
-Characteristic tracks at generic angles lose 1 to 2 in 10,000.
+A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays. It is the lines that sit
+exactly on the lattice that suffer. The worst case measured is vertical tallies or plot rays at pin centres and pin
+boundaries: on a grid of half the pin pitch 16 of the 50 vertical rays are lost (32%); 32 of the 50 pass the box of a
+warped cell, and half of those die. Finer grids dilute the rate (P/8: 4.4%, P/64: 0.38% of the vertical rays at offset 0),
+and a generic pitch of 0.1 cm loses none of the vertical ones. A lost ray is a step that ends `Lost(RecoveryFailed)`: the
+rest of the line is missing from the tally.
+
+Characteristic tracks at generic angles lose about 1.5 traces in 10,000, and **not in the middle**: 403 of the 445 have
+walked their whole chord and report `Lost` instead of the boundary, the other 42 are within 1e-6 cm of the far side. The
+track lengths are there; the boundary event is not, so a sweep cannot reflect or finish the track there.
+
+Vertical and axis-parallel losses (a, c) are mostly mid-flight: the ray stops 1 cm to hundreds of cm short; 14 vertical
+rays instead bounce and report far more length than the chord (section 4.5).
 
 None of these lines is lost on the same mesh with its columns made vertical (section 2): 0 of 7,327,776 rays.
 
@@ -154,10 +165,15 @@ Bottom level 2,734, warped level 2,265 (a vertical line runs the whole height, s
 | d | RecoveryFailed 2,589 | 699 / 1,777 / 0 / 0 / 113 | none: 1, 1e-9: 1,490, 1e-8: 585, 1e-7: 100, 1e-6: 270, 1e-5: 143 |
 
 The warp class and the near-edge class, separated:
-- **On a flat mesh: none.** The straightened mesh, which has the same edges and vertices and the same lines through them,
-  loses 0 of 7,327,776. In the flat part of the real mesh 2 of 4,995,238 are lost (one vertex line in c at -1e-9, one
-  x-parallel line in d at +1e-6). The near-edge losses that `w615-cut.md` shows on a Kuhn tet mesh do not appear on these
-  flat prism and hexahedron cells with these lines.
+- **On the straightened (all-flat) mesh: none**, 0 of 7,327,776 (the same faces and vertices; a, b, d the same lines; c
+  built from its own coordinates).
+- **In the flat part of the real mesh: 2 of 4,995,238**, and only one of them is a flat-mesh loss:
+  - d, +1e-6: start (-0.7874000000000001, -1.88976, 340.4172009999999), +y, in a flat cell, lost on a vertex of the far box
+    face after the whole chord (sum 3.77951999999999755 of 3.77952). This is the near-edge class on a flat cell.
+  - c, vertex line at -1e-9: start (0.16108609133181634, 0.580179668617763, 0), lost at z = 40.52 on a vertex. Its last cell
+    has a face of warp 1.2e-9: the line passes within rounding of the padded box, so the split is not clean for this one.
+  So the near-edge losses that `w615-cut.md` shows on a Kuhn tet mesh hardly appear on these flat prism and hexahedron
+  cells with these lines (they do not show on the straightened mesh at all).
 - **On the warped mesh: at edges and vertices, not in face interiors.** The loss is `RecoveryFailed` (14 step-cap
   ping-pongs, the mechanism of the red gate, in c only). So the lattice losses are a second face of the warp: a line along or
   through an edge of a warped cell, not the grazing of a face centre that `tracker-grazing` holds. That a fix of the grazing
@@ -165,7 +181,23 @@ The warp class and the near-edge class, separated:
 - The warp that suffices is tiny: every decade from 1e-9 (the planarity tolerance) to 1e-5 loses.
 
 Chord sums: over the bound on rays that were not lost 836 (a), 657 (b), 1,330 (d), none on the straightened mesh. The first
-ones are errors of 6.0e-9, 4.9e-9 and 1.1e-8 cm on chords of 2 to 4 cm. They are small, and they are over the bound.
+ones are errors of 6.0e-9, 4.9e-9 and 1.1e-8 cm on chords of 2 to 4 cm; by decade the errors run from 1e-10 to 1e-7 cm.
+They are small, and they are over the bound.
+
+**Where along the chord** (job `...-final4`; the distance still to go to the far side of the box when the ray was lost):
+
+| set | chord complete (within the sum bound) | short by less than 1e-6 | short by 1e-6 to 1 cm | short by 1 cm or more |
+|---|---|---|---|---|
+| a | 0 | 0 | 36 | 650 |
+| b | 403 | 42 | 0 | 0 |
+| c | 0 | 0 | 1 | 4,998 |
+| d | 1,057 | 46 | 238 | 1,248 |
+
+The histogram is of the absolute difference between chord and length walked. In c, at least 10 rays differ by 1,000 cm or
+more (up to the 1e6 cm decade) on a 460 cm chord: they walked far MORE than the chord. These can only be among the 14
+step-cap ping-pongs (all vertical lines through vertices or edge midpoints at offset 0): the ray bounces with non-zero
+steps until the cap, and a track-length tally that takes each step as it comes accumulates that length before the caller
+sees `Lost`.
 
 ### 4.6 First failing ray of each kind (mesh as it is)
 
@@ -190,8 +222,9 @@ The summaries of the jobs carry the first ray of each kind per (set, subset, off
 
 - **Axis-parallel tallies, plots, ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries or the
   pellet-mesh vertices: rays abort with `Lost`. At pitch P/2 about one vertical ray in three; at P/64 one in 260.
-- **A method-of-characteristics sweep** with cyclic tracking: of the order of one track in 6,000 is lost, at every angle
-  count tried. A sweep that treats a lost track as an error stops; one that skips it biases the flux along that track.
+- **A method-of-characteristics sweep** with cyclic tracking: about 1 trace in 6,700 (445 of 2,989,056), at every angle
+  count tried, ends `Lost` at the far boundary instead of reaching it. A sweep that treats that as an error stops; one that
+  drops the track biases the flux; one that keeps the segments still has no boundary event to reflect from.
 - Shifting a grid off the lattice by 1e-6 removes the losses of set a, but it is not a repair: c shows that some positions
   stay bad, and a user has no way to know which.
 
