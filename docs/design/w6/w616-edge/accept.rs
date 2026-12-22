@@ -1,7 +1,8 @@
 //! RED GATE, proposed (W6-16 EDGE; not yet in the crate). ACCEPTANCE CHECK for rays on an ordinary tetrahedral mesh
 //! (`w616-edge.md`), two causes, both RED today: (1) a ray that STARTS near an edge, a vertex or a face: `locate` puts
 //! it in a cell the line does not cross, and it is lost or its chord sum is wrong; (2) a ray IN FLIGHT along an interior
-//! face at 1e-9 rad or less: `exit_convex` skips the true exit face and the chord sum is wrong. Self-contained apart from the crate's
+//! face or edge at 1e-9 rad or less: `exit_convex` skips the true exit face and the chord sum is wrong, or (on a mesh
+//! with large coordinates) the ray is lost. Self-contained apart from the crate's
 //! `tests/common`, so that a later wave can move it to `crates/sm-rt/tests/it/` as it is. The expectation (no ray lost,
 //! chord sum equals the length of the line inside the mesh, within 1e-9) is the correct one and is not to be weakened.
 use crate::common::*;
@@ -319,4 +320,85 @@ fn scaled(m: &ReferenceMesh, s: f64) -> ReferenceMesh {
         })
         .collect();
     tets(&cells)
+}
+
+/// The same cause losing a ray: the jittered grid with coordinates times 1e4 (the excess passes the absolute `tol`, the
+/// walk goes on in the wrong tetrahedron until it is refused as `Outside`). The start is at least 2 units from every
+/// face plane of its cell. Today: lost, 7991 short (recovery off).
+#[test]
+#[ignore = "red gate (W6-16 EDGE): the walk skips the true exit face and the ray is lost"]
+fn a_ray_in_flight_is_not_lost_on_a_large_mesh() {
+    let s = 1e4;
+    let hull = Convex::boxed([-s, -s, 0.0], [s, s, s]);
+    let p0 = [4599.879505542813, -1297.141239655772, 3068.070114605476];
+    let d = [-0.9813827989654231, -0.12910169758020984, -0.1421989928821578];
+    let (_, len) = hull.clip(p0, d).expect("in the box");
+    let w = wrong(&build(&scaled(&kuhn(0.1), s)), p0, d, len, &mut Scratch::new());
+    assert!(w.is_none(), "{w:?}");
+}
+
+/// Lines through a point of an interior edge (every edge no boundary face holds), 1e-10 and 1e-9 rad out of the edge,
+/// started 15 to 30 units before the point on the jittered grid times 100, at least 1e-5 from every face plane.
+#[test]
+#[ignore = "red gate (W6-16 EDGE): the walk skips the true exit face of a line running along an edge"]
+fn rays_running_along_an_interior_edge_are_traced() {
+    let s = 100.0;
+    let hull = Convex::boxed([-s, -s, 0.0], [s, s, s]);
+    let m = scaled(&kuhn(0.1), s);
+    let t = build(&m);
+    let pt = |v: usize| [m.coords().x[v], m.coords().y[v], m.coords().z[v]];
+    let (mut all, mut outer) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    for f in (0..m.face_count()).map(sm_mesh_api::FaceIx::new) {
+        let l = m.face_vertices(f);
+        for k in 0..3 {
+            let (a, b) = (l[k].get(), l[(k + 1) % 3].get());
+            all.insert((a.min(b), a.max(b)));
+            if m.face_right(f).is_none() {
+                outer.insert((a.min(b), a.max(b)));
+            }
+        }
+    }
+    let edges: Vec<[V3; 2]> = all.difference(&outer).map(|&(a, b)| [pt(a), pt(b)]).collect();
+    let planes: Vec<[(V3, f64); 4]> = (0..m.cell_count())
+        .map(|c| {
+            let fs = m.cell_faces(CellIx::new(c));
+            let vs: std::collections::BTreeSet<usize> = fs.iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+            std::array::from_fn(|i| {
+                let l = m.face_vertices(fs[i].face());
+                let a = pt(l[0].get());
+                let mut n = unit(cross(sub(pt(l[1].get()), a), sub(pt(l[2].get()), a)));
+                let opposite = vs.iter().copied().find(|v| l.iter().all(|x| x.get() != *v)).expect("fourth corner");
+                if dot(n, sub(pt(opposite), a)) > 0.0 {
+                    n = [-n[0], -n[1], -n[2]];
+                }
+                (n, dot(n, a))
+            })
+        })
+        .collect();
+    let clear = |p: V3| {
+        planes.iter().all(|c| {
+            let slack = c.map(|(n, o)| o - dot(n, p));
+            slack.iter().any(|&x| x < -1e-5) || slack.iter().all(|&x| x > 1e-5)
+        })
+    };
+    let mut r = sm_testkit::surf3::SplitMix64(0x0616_A1ED_0000_0000);
+    let mut sc = Scratch::new();
+    let (mut n, mut bad) = (0usize, Vec::new());
+    for i in 0..4000usize {
+        let e = edges[(i * 7919) % edges.len()];
+        let q = along(e[0], sub(e[1], e[0]), 0.1 + 0.8 * 0.5 * (r.unit() + 1.0));
+        let a = unit(sub(e[1], e[0]));
+        let a = if i % 4 < 2 { a } else { [-a[0], -a[1], -a[2]] };
+        let d = unit(along(a, perp(a, &mut r), if i % 2 == 0 { 1e-9 } else { 1e-10 }));
+        let p0 = along(q, d, -s * (0.15 + 0.15 * 0.5 * (r.unit() + 1.0)));
+        if !(p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s && clear(p0)) {
+            continue;
+        }
+        let Some((_, len)) = hull.clip(p0, d) else { continue };
+        n += 1;
+        if let Some(w) = wrong(&t, p0, d, len, &mut sc) {
+            bad.push(w);
+        }
+    }
+    assert!(bad.is_empty(), "{} of {n} rays failed, first: {:?}", bad.len(), &bad[..bad.len().min(3)]);
 }

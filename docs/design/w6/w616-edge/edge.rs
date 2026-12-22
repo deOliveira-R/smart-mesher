@@ -186,7 +186,7 @@ fn dump_in(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(S
             format!("[{ring:?},{},{}]", m.face_left(fi).get(), m.face_right(fi).map_or(-1, |c| c.get() as i64))
         })
         .collect();
-    writeln!(f, "{{\"tol\":{:?},\"cells\":{},\"verts\":[{}],\"faces\":[{}]}}", t.info().tol.linear, m.cell_count(), verts.join(","), faces.join(","))
+    writeln!(f, "{{\"scale\":{scale:?},\"tol\":{:?},\"cells\":{},\"verts\":[{}],\"faces\":[{}]}}", t.info().tol.linear, m.cell_count(), verts.join(","), faces.join(","))
         .expect("write");
     let mut sc = Scratch::new();
     for (i, (fl, c)) in list.iter().enumerate() {
@@ -905,5 +905,154 @@ fn w616_graze_repro() {
     println!("W616|graze repro|tets {}|cells {set:?}|fate {f:?}|sum - length {err:e}|length {:?}|steps {steps:?}", kept.len(), length_in_union(&kept, p0, d));
     for (k, c) in kept.iter().enumerate() {
         println!("W616|graze repro|cell {k}|corners {c:?}|line interval {:?}", clip_tet(&tet_planes(c), p0, d));
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// The lines of the second review, verbatim (their generator is not this file's): no seed or stratum is involved.
+
+pub const REVIEW_LINES: [(&str, f64, V3, V3); 3] = [
+    ("x1e4 along face, tilt 9.9e-10", 1e4, [4599.879505542813, -1297.141239655772, 3068.070114605476], [-0.9813827989654231, -0.12910169758020984, -0.1421989928821578]),
+    ("unit along edge, sum +1.22e-9", 1.0, [0.457436207035374, -0.5243551562535531, 0.26906059364228185], [-0.6418746049598114, -0.6674249682772172, -0.37754589552508944]),
+    ("unit along edge, line 4409", 1.0, [0.11286908375446242, -0.17228431585487242, 0.2779007323196624], [-0.7023141278114009, -0.7106112369133337, -0.04226743248664802]),
+];
+
+#[test]
+fn w616_review_lines() {
+    let mut dumped_unit: Vec<(String, Case)> = Vec::new();
+    for (name, s, p0, d) in REVIEW_LINES {
+        let base = crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1);
+        let f = Field::new(if s == 1.0 { base } else { scaled(&base, s) }, s);
+        let len = f.hull().clip(p0, d).expect("in the box").1;
+        let mut sc = Scratch::new();
+        let (ft, err, steps) = fate(&f.t, p0, d, len, &mut sc);
+        let clear = f.planes.iter().map(|pl| {
+            let o = outside_by(pl, p0);
+            if o > 0.0 { o } else { -o }
+        });
+        let clear = clear.fold(f64::INFINITY, f64::min);
+        println!("W616|review line|{name}|fate {ft:?}|sum - length {err:e}|length {len:?}|nearest face plane set {clear:.3e}|steps {steps:?}");
+        let mut o = BuildOptions::default();
+        o.planarity_tol = 1e-9;
+        let client = build_opts(&f.m, &o);
+        let (ft, err, _) = fate(&client, p0, d, len, &mut sc);
+        println!("W616|review line|{name}|default recovery|fate {ft:?}|sum - length {err:e}");
+        let case = (name.to_owned(), Case { kind: name.to_owned(), o: p0, d, start: true, span: None });
+        if s == 1.0 {
+            dumped_unit.push(case);
+        } else {
+            dump_in(&out_dir().join("review4.jsonl"), &f.m, &f.t, &[case], s);
+        }
+    }
+    let m = crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1);
+    let t = build_opts(&m, &opts_w615());
+    dump(&out_dir().join("review1.jsonl"), &m, &t, &dumped_unit);
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Second review: lines in flight along a face AND along an edge, over four coordinate scales. Sizes, tilts, scales and
+// seeds written before the first run of this stratum (the review's own lines had been reproduced by then).
+
+pub const AIM_TILTS: [f64; 10] = [1e-11, 1e-10, 3e-10, 7e-10, 9.9e-10, 1.01e-9, 2e-9, 3e-9, 1e-8, 1e-7];
+pub const AIM_SCALES: [(f64, &str); 4] = [(1.0, "s1"), (100.0, "s100"), (1000.0, "s1000"), (10000.0, "s10000")];
+const AIM_LINES: usize = 3_000;
+
+/// Edges of interior faces with both ends inside the box.
+fn interior_edges(f: &Field) -> Vec<[V3; 2]> {
+    let s = f.scale;
+    let inside = |p: V3| (p[0] / s).abs() < 0.99 && (p[1] / s).abs() < 0.99 && p[2] / s > 0.01 && p[2] / s < 0.99;
+    let pt = |i: usize| crate::w615cut::pt(&f.m, i);
+    let mut set = std::collections::BTreeSet::new();
+    for i in 0..f.m.face_count() {
+        let l: Vec<usize> = f.m.face_vertices(FaceIx::new(i)).iter().map(|v| v.get()).collect();
+        for k in 0..3 {
+            let (a, b) = (l[k], l[(k + 1) % 3]);
+            if inside(pt(a)) && inside(pt(b)) {
+                set.insert((a.min(b), a.max(b)));
+            }
+        }
+    }
+    set.into_iter().map(|(a, b)| [pt(a), pt(b)]).collect()
+}
+
+/// Every edge that no boundary face holds (its ends may lie on the boundary). Added after the first run of
+/// `w616_aimed`, which had only edges with both ends strictly inside and saw no sum off along an edge, unlike the
+/// review: the lines along an edge that runs TO the boundary were missing.
+fn all_interior_edges(f: &Field) -> Vec<[V3; 2]> {
+    let mut all = std::collections::BTreeSet::new();
+    let mut outer = std::collections::BTreeSet::new();
+    for i in 0..f.m.face_count() {
+        let fi = FaceIx::new(i);
+        let l: Vec<usize> = f.m.face_vertices(fi).iter().map(|v| v.get()).collect();
+        for k in 0..3 {
+            let (a, b) = (l[k], l[(k + 1) % 3]);
+            let e = (a.min(b), a.max(b));
+            all.insert(e);
+            if f.m.face_right(fi).is_none() {
+                outer.insert(e);
+            }
+        }
+    }
+    all.difference(&outer).map(|&(a, b)| [crate::w615cut::pt(&f.m, a), crate::w615cut::pt(&f.m, b)]).collect()
+}
+
+/// As `graze_line`, but through a point of an interior edge, tilted `tilt` rad out of the EDGE (its angle to a face of
+/// the cells around the edge is that or smaller).
+fn edge_line(f: &Field, edges: &[[V3; 2]], tilt: f64, i: usize) -> (V3, V3) {
+    let s = f.scale;
+    let mut r = sm_testkit::surf3::SplitMix64(0x0616_ED6E_0000_0000u64.wrapping_add((i as u64) << 16));
+    loop {
+        let e = edges[(uni(&mut r) * edges.len() as f64) as usize % edges.len()];
+        let q = add(e[0], sub(e[1], e[0]), 0.1 + 0.8 * uni(&mut r));
+        let along = unit(sub(e[1], e[0]));
+        let along = if r.unit() < 0.0 { [-along[0], -along[1], -along[2]] } else { along };
+        let d = unit(add(along, crate::w615cut::perp(along, &mut r), tilt));
+        let p0 = add(q, d, -s * (0.15 + 0.15 * uni(&mut r)));
+        let in_box = p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s;
+        if in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5)) {
+            return (p0, d);
+        }
+    }
+}
+
+#[test]
+fn w616_aimed() {
+    use rayon::prelude::*;
+    for (s, tag) in AIM_SCALES {
+        let base = crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1);
+        let f = Field::new(if s == 1.0 { base } else { scaled(&base, s) }, s);
+        let mut o = BuildOptions::default();
+        o.planarity_tol = 1e-9;
+        let client = build_opts(&f.m, &o);
+        let faces = interior_faces(&f);
+        let edges = interior_edges(&f);
+        let edges_b = all_interior_edges(&f);
+        for aim in ["face", "edge", "edgeb"] {
+            let mut dumped: Vec<(String, Case)> = Vec::new();
+            for tilt in AIM_TILTS {
+                let res: Vec<(V3, V3, (Fate, bool, f64), Fate)> = (0..AIM_LINES)
+                    .into_par_iter()
+                    .map_init(Scratch::new, |sc, i| {
+                        let (p0, d) = match aim {
+                            "face" => graze_line(&f, &faces, tilt, 0.0, i),
+                            "edge" => edge_line(&f, &edges, tilt, i),
+                            _ => edge_line(&f, &edges_b, tilt, i),
+                        };
+                        let len = f.hull().clip(p0, d).map_or(0.0, |x| x.1);
+                        let c = fate(&client, p0, d, len, sc).0;
+                        (p0, d, f.run(p0, d, sc, false), c)
+                    })
+                    .collect();
+                let label = format!("along {aim} tilt {tilt:e}");
+                for (p0, d, _, _) in &res {
+                    dumped.push((label.clone(), Case { kind: label.clone(), o: *p0, d: *d, start: true, span: None }));
+                }
+                let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+                let cl = res.iter().filter(|x| x.3 == Fate::Lost).count();
+                let co = res.iter().filter(|x| x.3 == Fate::SumOff).count();
+                println!("W616|aimed|scale {s:e}|{label}|lines {}|lost {}|sum off {}|far cell {}|default recovery: lost {cl}|sum off {co}", t[0], t[1], t[2], t[3]);
+            }
+            dump_in(&out_dir().join(format!("aim-{aim}-{tag}.jsonl")), &f.m, &f.t, &dumped, s);
+        }
     }
 }

@@ -19,13 +19,20 @@ echo "edge exit $?" >> "$OUT/summary.txt"
 grep -E 'test result|panicked|^test ' "$OUT/edge.log" >> "$OUT/summary.txt"
 # some rows share a line with the harness's "test ... " prefix
 grep -oE 'W616\|.*' "$OUT/edge.log" > "$OUT/rows.txt"
-for s in kuhn near graze graze100 graze20; do
-  case $s in graze*) F="$OUT/dump/$s.jsonl";; *) F="$OUT/dump/$s-0.jsonl $OUT/dump/$s-0.1.jsonl";; esac
+for s in kuhn near graze graze100 graze20 review aim; do
+  case $s in
+    graze*) F="$OUT/dump/$s.jsonl";;
+    review) F="$OUT/dump/review1.jsonl $OUT/dump/review4.jsonl";;
+    aim) F=$(ls "$OUT"/dump/aim-*.jsonl);;
+    *) F="$OUT/dump/$s-0.jsonl $OUT/dump/$s-0.1.jsonl";;
+  esac
   "${PYTHON:-python3}" -B "$D/w616-edge/validate.py" $F >> "$OUT/validate.txt" 2>&1
   echo "validate $s exit $?" >> "$OUT/summary.txt"
   "${PYTHON:-python3}" -B "$D/w616-edge/classify.py" $F > "$OUT/classify-$s.txt" 2>&1
   echo "classify $s exit $?" >> "$OUT/summary.txt"
 done
+"${PYTHON:-python3}" -B "$D/w616-edge/traces.py" line4409 "$OUT/dump/review1.jsonl" > "$OUT/trace-4409.txt" 2>&1
+echo "trace 4409 exit $?" >> "$OUT/summary.txt"
 cargo test --release -p sm-rt --test it w616accept:: -- --include-ignored --test-threads=1 > "$OUT/accept.log" 2>&1
 echo "accept exit $? (red today is expected)" >> "$OUT/summary.txt"
 grep -E 'test result|panicked|of .* failed|^test ' "$OUT/accept.log" | cut -c1-600 >> "$OUT/summary.txt"

@@ -35,6 +35,8 @@ BOXES = None
 GRID = None
 
 SKIP = "in flight: the true exit face is skipped as grazing (0 < n.d <= 1e-9)"
+# added after the second review's results (the first test missed lines whose exact line had already left the cell)
+SKIP2 = "in flight: the step taken ends outside a face that was skipped as grazing"
 
 
 def grid_of(boxes_):
@@ -150,6 +152,31 @@ VARIANTS = {"walk: skip a grazing face only if it is the entry face": variant_ex
             "walk: skip a grazing face if entry, or slack <= 0": variant_exit(0.0)}
 
 
+KEPT = {"line kept, today's skip": "tol", "line kept, skip only if entry or slack <= 0": 0.0,
+        "line kept, skip only the entry face": None}
+
+
+def skipped_before_step_end(E, d, c, o, entry, T_next, by_distance=True):
+    """The exact criterion added after the second review. The walk's own condition skips a face of c (`slack <= tol`, at
+    its own position) whose plane the exact line crosses outward, and the step taken ends beyond it: by more than FAR in
+    distance (`by_distance`, the class test), or by more than HOLD in the line parameter (the first form, printed only to
+    show that it is also met by lines that are right). The crossing of the plane exists whether or not the line is still
+    inside the tetrahedron."""
+    for n, off, f in planes(M, c):
+        nd = core.dot3(n, E.d)
+        if nd <= 0:
+            continue
+        fa = M.faces[f]
+        s = 1.0 if fa.left == c else -1.0
+        md = s * core.dot3(fa.nrm, d)
+        slack = s * (fa.d - core.dot3(fa.nrm, o))
+        if 0.0 < md <= today.GRAZE_COS and slack <= today.TOL:
+            past = core.Fr(T_next) - (off - core.dot3(n, E.p)) / nd
+            if past > 0 and (float(past * nd) / core.norm3(tuple(float(k) for k in n)) > FAR if by_distance else past > core.Fr(HOLD)):
+                return True
+    return False
+
+
 def holds(E, c, T):
     iv = E.interval(c)
     return iv is not None and iv[0] <= T + HOLD and iv[1] > T + HOLD
@@ -186,7 +213,7 @@ def exact_start(E, cell0):
     return None
 
 
-def walk_anchored(cell, p0, d, tol, cap=2000):
+def walk_anchored(cell, p0, d, tol, cap=2000, limit="tol"):
     """The line KEPT: every exit is computed from p0 (t is absolute), never from a rounded crossing point. Otherwise
     today's `exit_convex` (same tolerance, same ties, same grazing skip)."""
     c, T, entry, steps = cell, 0.0, core.NONE, []
@@ -200,7 +227,8 @@ def walk_anchored(cell, p0, d, tol, cap=2000):
             here = slack - md * T
             if here < -tol:
                 return "Lost:Outside", steps
-            if md <= 0.0 or (md <= today.GRAZE_COS and (f == entry or here <= tol)):
+            skip = tol if limit == "tol" else limit
+            if md <= 0.0 or (md <= today.GRAZE_COS and (f == entry or (skip is not None and here <= skip))):
                 continue
             t = max(slack / md, T)
             cand.append((t, f))
@@ -240,7 +268,7 @@ def far(p0, d, steps):
     """`dist` of the module text."""
     T, worst = 0.0, 0.0
     for c, t in steps:
-        if t > 1e-9:
+        if t > 1e-9 * M.scale:
             for x in (T, T + t):
                 worst = max(worst, violation(M, c, core.madd3(p0, d, x)))
         T += t
@@ -364,7 +392,19 @@ def judge(i):
                 c = locate_by_line(ln["cell"], p0, d, False) if ln["cell"] >= 0 else -1
             e2, s2 = walk_variant(name, c, p0, d)
             r[label] = outcome(E, e2, [(c_, t) for c_, t, _f, _o in s2], length)
+    for name, limit in KEPT.items():
+        e2, s2 = walk_anchored(ln["cell"], p0, d, today.TOL, limit=limit)
+        r[name] = outcome(E, e2, s2, length)
     r["start"] = ln["start"]
+    # the extended criterion on EVERY line, so that the number of right lines that meet it is known
+    for key, by_distance in (("skip2", True), ("skip2 by parameter", False)):
+        r[key] = False
+        T_all = 0.0
+        for k_, (c_, t_, _f, o_) in enumerate(st4):
+            T_all += t_
+            if skipped_before_step_end(E, d, c_, o_, st4[k_ - 1][2] if k_ else core.NONE, T_all, by_distance):
+                r[key] = True
+                break
     if ln["fate"] == "Ok" and dist <= FAR and W <= WTOL:
         # flight2x also on a sample of the lines that are right today, chosen before any run: every 10th
         if i % 10 == 0:
@@ -409,6 +449,14 @@ def judge(i):
         else:
             entry = st4[decision - 2][2] if decision >= 2 else core.NONE
             cause = "in flight: " + choice_kind(p0, d, st4[decision - 1], entry)
+    r["cause_first"] = cause if j != 0 else None
+    # only for lines that fail (second definition); the rounding-size lines of the first definition keep their class.
+    # Every step is looked at, as for the first test.
+    if j != 0 and cause != SKIP and (ln["fate"] != "Ok" or dist > FAR):
+        for i in range(len(st4)):
+            if skipped_before_step_end(E, d, st4[i][0], st4[i][3], st4[i - 1][2] if i else core.NONE, T_of[i + 1]):
+                cause, decision = SKIP2, i
+                break
     if j == 0:
         # how the wrong start cell passed `convex_probe`: the faces the start point is outside of (slack < 0), all of
         # which the direction "enters" (n.d < 0) by the sign of n.d alone
@@ -425,6 +473,7 @@ def judge(i):
         else:
             cause += " [S2 outside a face the line crosses obliquely, too late or never]"
     r["cause"] = cause
+    r["cause_first"] = r["cause_first"] or cause
     r["step"] = decision
     r["half"] = half
     r["clear"] = ln["cell"] >= 0 and min(abs(x) for x in face_slacks(ln["cell"], p0)) > 1e-5
@@ -452,6 +501,16 @@ def judge(i):
     return r
 
 
+def tally(rows, name):
+    """What the rule `name` leaves on `rows`, and what it breaks of what has a right total today."""
+    o = collections.Counter(r[name][0] for r in rows)
+    far_ = sum(1 for r in rows if r[name][0] == "ok" and r[name][1] > FAR)
+    worse = [r for r in rows if r["fate"] == "Ok" and r[name][0] != "ok"]
+    new_far = sum(1 for r in rows if r["fate"] == "Ok" and not r["wrong"] and r[name][0] == "ok" and r[name][1] > FAR)
+    return (f"lost {o['lost']}|sum off {o['sum off']}|far {far_}|right total today, wrong under it {len(worse)}"
+            f" (lost {sum(1 for r in worse if r[name][0] == 'lost')})|fully right today, far under it {new_far}")
+
+
 def decade(x):
     return "0" if x == 0 else f"1e{math.floor(math.log10(abs(x)))}"
 
@@ -465,10 +524,13 @@ def boxes(M):
 
 
 def main(paths):
-    global M, LINES, BOXES, GRID
+    global M, LINES, BOXES, GRID, HOLD, FAR
     for path in paths:
         tag = path.rsplit("/", 1)[-1].removesuffix(".jsonl")
         M, LINES = load(path)
+        # lengths: relative to the coordinate scale (at 1e4 an absolute 1e-12 is below one ulp). Changed after the
+        # second review's results; scale 1 is as before.
+        HOLD = FAR = 1e-12 * M.scale
         BOXES = boxes(M)
         GRID = grid_of(BOXES)
         with get_context("fork").Pool() as pool:
@@ -501,7 +563,18 @@ def main(paths):
                 seen_kinds.add(key)
                 ln = LINES[r["i"]]
                 print(f"W616|{tag}|first failing|{r['kind']}|{r['fate']}|line {r['i']}|p0 {ln['p0']}|d {ln['d']}|sum - length {ln['err']}")
-        for name in ["start rule: earliest entry", "start rule: most of the first tol"] + [v + x for v in VARIANTS for x in ("", " + start rule")]:
+        right_ = [r for r in res if r["fate"] == "Ok" and not r["wrong"]]
+        print(f"W616|{tag}|extended criterion met by lines right today (right total, no far cell)|by distance {sum(r['skip2'] for r in right_)}|by parameter {sum(r['skip2 by parameter'] for r in right_)}|of {len(right_)}")
+        names = ["start rule: earliest entry", "start rule: most of the first tol"] + [v + x for v in VARIANTS for x in ("", " + start rule")] + list(KEPT)
+        if tag.startswith("aim"):
+            for kind in dict.fromkeys(r["kind"] for r in res):
+                sub = [r for r in res if r["kind"] == kind]
+                print(f"W616|{tag}|row|{kind}|today|lost {sum(r['fate'] == 'Lost' for r in sub)}|sum off {sum(r['fate'] == 'SumOff' for r in sub)}|far {sum(r['fate'] == 'Ok' and r['wrong'] for r in sub)}")
+                for name in list(VARIANTS) + list(KEPT):
+                    print(f"W616|{tag}|row|{kind}|{name}|{tally(sub, name)}")
+            for name in list(VARIANTS) + list(KEPT):
+                print(f"W616|{tag}|all rows|{name}|{tally(res, name)}")
+        for name in names:
             o = collections.Counter(r[name][0] for r in res)
             f = sum(1 for r in res if r[name][0] == "ok" and r[name][1] > FAR)
             worse = sum(1 for r in res if r["fate"] == "Ok" and r[name][0] != "ok")
@@ -513,6 +586,7 @@ def main(paths):
             rows = [r for r in res if sel(r)]
             if not rows:
                 continue
+            print(f"W616|{tag}|{group}|causes under the first class test {dict(sorted(collections.Counter(r['cause_first'] for r in rows).items()))}")
             causes = collections.Counter(r["cause"] for r in rows)
             for c, k in sorted(causes.items()):
                 sub = [r for r in rows if r["cause"] == c]
@@ -525,7 +599,7 @@ def main(paths):
                     print(f"W616|{tag}|{group}|cause {c}|split {dict(sorted(split.items()))}")
                 print(f"W616|{tag}|{group}|cause {c}|{k}|line misses the chosen cell altogether {miss}|start point to nearest edge {dict(sorted(d0.items()))}|point outside the chosen cell {dict(sorted(vi.items()))}|dist max {max(r['dist'] for r in sub):.3e}|first line {first['i']} ({first['kind']}) step {first['step']}")
             print(f"W616|{tag}|{group}|by kind {dict(sorted(collections.Counter(r['kind'] for r in rows).items()))}")
-            for name in ["exact start, today's walk", "exact start, line kept", "located start, line kept", "located start, flight2x forced", "start rule: earliest entry"] + list(VARIANTS):
+            for name in ["exact start, today's walk", "exact start, line kept", "located start, line kept", "located start, flight2x forced", "start rule: earliest entry"] + list(VARIANTS) + list(KEPT)[1:]:
                 for c in sorted(causes):
                     sub = [r for r in rows if r["cause"] == c]
                     o = collections.Counter(r[name][0] for r in sub)

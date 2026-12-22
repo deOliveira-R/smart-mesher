@@ -69,5 +69,26 @@ def repro(M):
     print(end)
 
 
+def line4409(M):
+    """The second review's line K 4409 (dumped by `w616_review_lines`): today's walk and the walk under "skip only if
+    entry or slack <= 0", with every grazing face of each step."""
+    ln = next(x for x in C.LINES if x["kind"].endswith("line 4409"))
+    p0, d = tuple(ln["p0"]), tuple(ln["d"])
+    E = Exact(M, p0, d)
+    for name, run in (("today", lambda: walk(M, ln["cell"], p0, d)),
+                      ("skip only if entry or slack <= 0", lambda: C.walk_variant("walk: skip a grazing face if entry, or slack <= 0", ln["cell"], p0, d))):
+        end, st = run()
+        T, entry = 0.0, core.NONE
+        print(f"--- {name}: {end}")
+        for c, t, f, o in st:
+            iv = E.interval(c)
+            print(f"step cell {c} from T {T!r} length {t!r} face taken {f} exact interval {None if iv is None else [float(x) for x in iv]} exact exit {C.exact_exit(E, c)}")
+            for g in M.cell_faces[c]:
+                md, sl, nd, sl0 = face_at(M, E, c, g, o)
+                if 0.0 < md <= today.GRAZE_COS:
+                    print(f"   face {g}{' (entry)' if g == entry else ''} float n.d {md!r} float slack {sl!r} exact n.d sign {(nd > 0) - (nd < 0)} exact crossing {None if nd == 0 else float(sl0 / nd)}")
+            T, entry = T + t, f
+
+
 if __name__ == "__main__":
-    {"skips": skips, "repro": repro}[sys.argv[1]](setup(sys.argv[2]))
+    {"line4409": line4409, "skips": skips, "repro": repro}[sys.argv[1]](setup(sys.argv[2]))
