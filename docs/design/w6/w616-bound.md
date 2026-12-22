@@ -11,9 +11,9 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
   the existing full run of the four geometries (420,196 lines libm-free; 419,987 libm), and, on geometries (a) to (d),
   zero lost, zero wrong cell and zero repeated on every new kind.
 * **Not zero, three classes** (366,957 new lines):
-  1. 16 wrong on geometry (e) (warped boundary faces, hull not convex): a ray that starts on a boundary VERTEX,
-     leaves at once and re-enters further on. The rule ends it (what a vacuum boundary does); the reference expects
-     the later chord (what a complement does). Section 8.1.
+  1. 16 wrong on geometry (e) (warped boundary faces, hull not convex): a ray that starts on a boundary VERTEX. The
+     perturbed surface gives it a visit of length 0 there and the rule ends the ray; the exact line enters only further
+     on. Section 8.1.
   2. 24 `repeated` on geometry (e): a REFLECTIVE warped boundary face mirrored about its mean plane can send a
      grazing ray straight out again, for ever. Every leg agrees with the reference; the loop is in the mirror, not in
      the flight rule. Section 8.2.
@@ -73,7 +73,8 @@ its special case "left the mesh behind START" went with it.)
 with a consumed event, that event is `(entered_via, entered_tri)` and is an ENTERING event of the cell; with none, the
 cell holds the line at its origin. Otherwise the line is fresh. (Forced by the delta jumps of the full extra run: a
 jump shorter than an ulp onto a face leaves `pos` bit for bit, `locate` names the other side, and the walk looked for
-the exit of a cell it never entered: 39 rays `lost:NoExit` of 14,350.) No state, no tolerance.
+the exit of a cell it never entered: 41 rays `lost:NoExit` of 14,350 jumps, 34 onto a surface and 7 random.) No state,
+no tolerance.
 
 **Step 1 on a held line whose state is the outside** (after a Limit in the outside): d1 / d2, consumed = START.
 
@@ -107,7 +108,9 @@ reported, the second mirror sends it in.
 is the cell field the tracker has (`CellId::COMPLEMENT`).
 
 **Cost.** d needs a ray query over the boundary faces (the face BVH), behind and ahead of the point, only for a fresh
-line that its located cell and the cells near it do not hold. Not timed.
+line that its located cell and the cells near it do not hold. The held-line check adds no query: step 2 lists the
+events of the cell anyway, and the check is that `entered_via` is a face of the cell and triangle `entered_tri` is an
+entering one for it (the harness computes it apart, which is simpler and slower). Not timed.
 
 **An API point for the orchestrator, not decided here.** For a tracker without a complement, d1 from a state that names
 a cell travels a length outside the mesh (0 for a point on the face; up to `ulp / |d . n|` for a grazing entry). The
@@ -167,7 +170,8 @@ Lines / per kind: wrong / lost / repeated / chords over B. 420,196 lines in all;
 | edge | 28,872 | 0 / 8110 / 0 / 0 | 0 / 0 / 0 / 0 |
 | start_edge | 28,872 | 0 / 24032 / 0 / 0 | 0 / 0 / 0 / 0 |
 
-With the libm generators of W6-15 (`run.py --libm`): 419,987 lines, `flight2x` 0 wrong, 0 lost, 0 repeated, 0 chords;
+Rows are sums over geometries (a) to (d) of the per-geometry rows of `results/w616-run-full.md`, columns `today` and
+`flight2x`. With the libm generators of W6-15 (`run.py --libm`): 419,987 lines, `flight2x` 0 wrong, 0 lost, 0 repeated, 0 chords;
 `flight2` 305 lost, 218 repeated, 1,143 chords (the cloud totals of W6-15).
 
 ### 4c. The new kinds, full run (5 geometries, 4 warps, 2 offsets, 3 seeds, 100 lines per case, seed and sub-kind)
@@ -188,10 +192,22 @@ edge, vertex, apex): `w615-flight/results/w616-bound-full.md`.
 | audit (judged against the reference) | 6,894 | 2182 / 2 / 1405 / 566 | 6265 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
 | gate | 96 | 62 / 0 / 12 / 6 | 64 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
 
-Not judged, by the reference only: 51 lines (a chord within a factor 2 of 1e-9). 60,655 lines run inside a surface
+Rows are sums of the rows of `w616-bound-full.md` over the places (face, edge, vertex, apex) and, for
+`enter_outside` and `in_face`, over their two forms. Not judged, by the reference only: 51 lines (a chord within a factor 2 of 1e-9). 60,655 lines run inside a surface
 and are judged by admissible cells.
 
-### 4d. Local and cloud
+### 4d. Warp 0 (every face planar), full run, job `20261222-062303-w616-bound-ctlfinal`
+
+| harness | rule | lines | wrong | lost | chord |
+|---|---|---|---|---|---|
+| `run.py` | `today` and `flight2x` (same: a planar mesh takes the planar path) | 31,834 | 334 | 154 | 7,229 |
+| `run.py` | `flight2x_forced` | 31,839 | 0 | 0 | 0 |
+| `bound.py` | `today` and `flight2x` | 13,751 | 654 | 597 | 587 |
+| `bound.py` | `flight2x_forced` | 13,751 | 0 | 0 | 190, all mid-face |
+
+Files: `results/w616-run-warp0.md`, `w616-bound-warp0.md`, `w616-run-full-libm.md`, `w616-extra.md`.
+
+### 4e. Local and cloud
 
 The quick outputs of the libm-free harness (audit, gate model, `bound.py`, `run.py`, both at warp 0.02 and 0) are
 byte-identical between the laptop (macOS, Python 3.15.2) and the cloud (Linux, Python 3.12.3). `run.py --quick --libm`
@@ -242,12 +258,21 @@ cell; without the hint walk, facet trackers, the kd leaf path, and with exact co
 delta jump (the flight fields are left as they were, so the validity equality must drop the line; jumps of length 0, a
 random length, and onto the next surface); a state resumed after every step from its fields alone with random Limits
 (which is what a region boundary or a Limit hands back). **What the next step does after a jump:** `pos` is not
-`fl(o + t uf)`, so the line is fresh from the new point in the cell `locate` gave: step 1 of section 2. A jump of length 0
-keeps the line.
+`fl(o + t uf)`, so the line is fresh from the new point in the cell `locate` gave: step 1 of section 2. A jump of length 0,
+or one shorter than an ulp of every coordinate, leaves `pos` bit for bit and passes the validity equality; then the
+held-line check of section 2 decides: the line stays if the cell is the one its consumed event enters, else it is fresh.
+
+**A change of the judge, to be decided by the orchestrator.** Before BOUND 8 the full run failed 56 of the 14,350
+jumps: the 41 lost rays of section 2 (a rule change) and 15 `chord` flags on jumps of length 0 (errors 3e-14 to 2e-12,
+above `B`). Those 15 are gone because the REFERENCE changed, not the rule: it was cast from the rounded `pos`, and is
+now cast from the original start, the steps before and after the jump judged as one ray. The argument: a jump of length
+0 keeps the held line, so the line walked is the original one, and every other multi-step ray of the harness is judged
+on its original line. The bound `B` is unchanged. **Question:** accept this reference for a zero jump, or count the 15.
 
 Full run (`python3 extra.py`): **locate** 89,990 lines, 62,635 of them "outside"; in 9 its choice was not among the
-start cells of the full run; 7 fail, all on (e) and of the classes 8.1 and 8.2; 242 mid-face side changes. **Jumps**
-14,350 lines (7,440 onto a surface, 3,555 random, 3,355 of length 0): 0 failed. **Resumed** 18,000 lines: 0 failed.
+start cells of the full run; 7 fail, all on (e) and of the classes 8.1 and 8.2; 242 mid-face side changes (`extra.py`
+counts these apart; `bound.py` counts them as chord failures, section 8.3). **Jumps**
+14,350 lines (7,440 onto a surface, 3,555 random, 3,355 of length 0): 0 failed (56 before BOUND 8, above). **Resumed** 18,000 lines: 0 failed.
 
 **For the implementation:** `locate` returns no cell for a boundary start whose direction is tangent or outward, and for
 a point outside. `step_once` today fails such a state (`NoCellContainsPoint`) before any exit rule; the rule of section 2
@@ -255,16 +280,19 @@ needs the outside state to reach step 1 also in a tracker without a complement, 
 
 ## 8. The failures that remain
 
-### 8.1 Geometry (e): leave at a boundary vertex, come back (16 wrong)
+### 8.1 Geometry (e): a zero-length visit at a boundary vertex hides the later chord (16 wrong)
 
 First line: e, warp 0.00775, origin, seed 2, `start_boundary/vertex/tan`, line 70: `P0 = (-1, 1, 2.00775)`,
-`d = (0.15696848487243917, -0.9875739545277187, -0.0076536981475898705)`. The exact line is outside the mesh for
-1.747, then inside cell 1 for 0.2777. On the perturbed surface it enters and leaves at the start vertex (length 0) and
-the rule ends the ray there. Both are defensible: for a particle of the mesh that reaches vacuum, ending is right; for a
-world with a complement, the ray should go on and re-enter. The reference takes the second reading for every start.
-**Not modelled and needed by a tracker with a complement:** after an exit on a held line, the outside state must take
-the first entering boundary event AFTER the consumed exit (the harness is a vacuum and ends there). Convex hulls (a) to
-(d) have no such line.
+`d = (0.15696848487243917, -0.9875739545277187, -0.0076536981475898705)`. The EXACT line is not inside the mesh at the
+start: it travels 1.747 outside and then runs 0.2777 in cell 1, which is what the reference says (it stops at the first
+exit after that). The PERTURBED surface has one more thing the exact line lacks: a visit of length 0 to cell 1 at the
+start vertex. The rule enters and leaves it, and in a vacuum the ray ends there. It does so from both start states, cell
+1 and outside (from outside, d1 takes the vertex entry first), so classing the start differently does not help. Whether
+such a visit exists depends on the perturbation, which is seeded by ids: the outcome of this ray is decided by the
+numbering of the mesh. **The next task needs to know:** with a complement cell the outside state must go on after the
+consumed exit to the next entering boundary event, which gives the later chord (not modelled; the harness is a vacuum).
+In a vacuum a remedy would be to go on after a visit of total length 0, which is a new rule to design and measure.
+**Question for the orchestrator:** which is wanted. Convex hulls (a) to (d) have no such line.
 
 ### 8.2 Geometry (e): the mirror on a warped reflective face (24 repeated)
 

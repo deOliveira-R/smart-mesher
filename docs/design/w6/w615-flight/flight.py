@@ -59,7 +59,7 @@ def entered(M, st):
     """W6-16: a held line is only usable in the cell its consumed event ENTERS (or, with none consumed, the cell that holds
     the line at its origin). Without it a caller that writes another cell and leaves `pos` bit for bit (a delta jump
     shorter than an ulp onto a face, then `locate` naming the other side) makes the walk look for the exit of a cell it
-    never entered: `lost:NoExit`, 39 of 14,350 jumps of the full extra run."""
+    never entered: `lost:NoExit`, 41 of 14,350 jumps of the full extra run."""
     if st.cell == NONE:
         return True
     line = line_of(st, st.fo, st.fdir)
