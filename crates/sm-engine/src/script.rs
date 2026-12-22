@@ -235,25 +235,46 @@ fn prelude(cx: &Source<'_>, what: &str, nodes: &[Hash256]) -> Prelude {
     Prelude { header, checks, inputs, statements }
 }
 
-/// The validity setting a script's header names (`// project setting: validity "sound"`), read from the leading comment
-/// lines only. An export always names it (`flat` too). `None` when the header names none (a script written by hand) or
-/// names a value that is not a criterion: the replay then leaves the project's setting as it is. `smesh run` applies a
-/// named setting for the run, so a replay judges as the source did.
+/// What a script's header says about the validity setting (`// project setting: validity "sound"`), read from the
+/// leading comment lines only; the first such line decides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeaderValidity {
+    /// The header has no such line (a script written by hand).
+    Absent,
+    /// The line names this criterion.
+    Named(Validity),
+    /// The line names a value that is not a criterion (`"bogus"`, `"Sound"`): the text between the quotes.
+    Unknown(String),
+}
+
+/// Read the validity line of a script's header. An export always names it (`flat` too). `smesh run` applies a named
+/// setting for the run, so a replay judges as the source did; it leaves the project's setting as it is for the other
+/// two cases, and says so for [`HeaderValidity::Unknown`].
 ///
 /// The script language has no statement for a project setting (an op is not one, and the history setting is likewise
 /// only a comment, `// history switched to ...`); the header line is the carrier.
-pub fn script_validity(text: &str) -> Option<Validity> {
+pub fn header_validity(text: &str) -> HeaderValidity {
     const KEY: &str = "// project setting: validity \"";
-    text.lines()
+    let value = text
+        .lines()
         .map(str::trim_start)
         .take_while(|l| l.is_empty() || l.starts_with("//"))
         .find_map(|l| l.strip_prefix(KEY))
-        .and_then(|rest| rest.split('"').next())
-        .and_then(|v| match v {
-            "flat" => Some(Validity::Flat),
-            "sound" => Some(Validity::Sound),
-            _ => None,
-        })
+        .and_then(|rest| rest.split('"').next());
+    match value {
+        None => HeaderValidity::Absent,
+        Some("flat") => HeaderValidity::Named(Validity::Flat),
+        Some("sound") => HeaderValidity::Named(Validity::Sound),
+        Some(other) => HeaderValidity::Unknown(other.to_owned()),
+    }
+}
+
+/// The validity setting a script's header names; `None` when [`header_validity`] finds no line or an unknown value.
+pub fn script_validity(text: &str) -> Option<Validity> {
+    match header_validity(text) {
+        HeaderValidity::Named(v) => Some(v),
+        HeaderValidity::Absent | HeaderValidity::Unknown(_) => None,
+    }
 }
 
 fn join(p: &Prelude, body: &str) -> String {

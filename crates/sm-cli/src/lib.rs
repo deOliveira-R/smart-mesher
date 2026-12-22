@@ -328,7 +328,10 @@ fn execute(cli: &Cli, connect: &mut Connect<'_>, io: &mut Io<'_>, told: &mut tog
     // A failed run leaves the project's validity as it was.
     if let (Err(_), Some((project, prev))) = (&done, restore) {
         let _ = warm::retire(&project);
-        let _ = sm_engine::set_project_validity(&project, prev);
+        let _ = match sm_engine::set_project_validity(&project, prev) {
+            Ok(_) => writeln!(io.stderr, "note: the run failed; validity put back to {}", prev.name()),
+            Err(e) => writeln!(io.stderr, "warning: the run failed and validity could not be put back to {}: {e}", prev.name()),
+        };
     }
     done
 }
@@ -440,11 +443,11 @@ fn history_command(value: Option<HistoryArg>, settings: &Settings, json: bool, i
     Ok(())
 }
 
-/// `smesh run`: a script names the validity of its source in its header (`sm_engine::script::script_validity`; every
+/// `smesh run`: a script names the validity of its source in its header (`sm_engine::script::header_validity`; every
 /// export writes it, `flat` too); the project the script runs on takes that setting first, so the replay's `mesh.validate`
 /// judges as the source did. A project that does not exist yet is created here with the header's setting. A script with
-/// no such line (written by hand) leaves the project's setting as it is. Returns the setting to put back if the run fails
-/// (`None` when nothing changed).
+/// no such line (written by hand) leaves the project's setting as it is; so does a line with an unknown value, with a
+/// note on stderr. Returns the setting to put back if the run fails (`None` when nothing changed).
 fn run_header_validity(
     script: &Path,
     project: &Path,
@@ -452,8 +455,17 @@ fn run_header_validity(
     connect: &mut Connect<'_>,
     io: &mut Io<'_>,
 ) -> Res<Option<sm_engine::Validity>> {
-    let Some(want) = std::fs::read_to_string(script).ok().and_then(|t| sm_engine::script::script_validity(&t)) else {
-        return Ok(None);
+    use sm_engine::script::{HeaderValidity, header_validity};
+    let want = match std::fs::read_to_string(script).map(|t| header_validity(&t)) {
+        Ok(HeaderValidity::Named(v)) => v,
+        Ok(HeaderValidity::Unknown(value)) => {
+            let _ = writeln!(
+                io.stderr,
+                "note: the script's header names validity {value:?}, which is not flat or sound; the setting is left as it is"
+            );
+            return Ok(None);
+        }
+        Ok(HeaderValidity::Absent) | Err(_) => return Ok(None),
     };
     if !project.join("project.toml").is_file() {
         if want == sm_engine::Validity::Flat {

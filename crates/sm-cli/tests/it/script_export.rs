@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use sm_cli::{Io, connect_standard, run};
+use sm_protocol::{Endpoint, Request, RpcError};
 
 use crate::common::Scratch;
 
@@ -450,11 +451,13 @@ fn a_failed_run_leaves_the_validity_of_the_project() {
         assert_eq!(setting(&q), "flat");
         let (c, e) = run_on(text, &q, name);
         assert_ne!(c, 0, "{name}: {e}");
+        assert!(e.contains("note: the run failed; validity put back to flat\n"), "{name}: {e}");
         assert_eq!(setting(&q), "flat", "{name}");
         // And the other way: a sound project stays sound under a failing flat script.
         ok(&["-p", &s(&q), "validity", "sound"]);
-        let (c, _) = run_on(&text.replace("\"sound\"", "\"flat\""), &q, name);
+        let (c, e) = run_on(&text.replace("\"sound\"", "\"flat\""), &q, name);
         assert_ne!(c, 0);
+        assert!(e.contains("note: the run failed; validity put back to sound\n"), "{name}: {e}");
         assert_eq!(setting(&q), "sound", "{name}");
     }
 }
@@ -472,7 +475,69 @@ fn a_project_created_by_run_starts_with_the_validity_of_the_header() {
     assert_eq!(setting(&q), "sound");
     assert_eq!(json(&["-p", &s(&q), "validate"]).get("criterion").and_then(Value::as_str), Some("sound"));
     let r = sc.join("created-bad");
-    let (c, _) = run_on("// project setting: validity \"sound\"\nlet a = model.create_brick(\n", &r, "created-bad");
+    let (c, e) = run_on("// project setting: validity \"sound\"\nlet a = model.create_brick(\n", &r, "created-bad");
     assert_ne!(c, 0);
+    assert!(e.contains("note: the run failed; validity put back to flat\n"), "{e}");
     assert_eq!(setting(&r), "flat");
+}
+
+/// An endpoint for a restore that fails: it opens and saves nothing, and `script.run` leaves a `project.toml` that does
+/// not parse and then fails, so `sm_engine::set_project_validity` cannot read the setting it is to put back.
+struct BreaksTheProject(std::path::PathBuf);
+
+impl Endpoint for BreaksTheProject {
+    fn call(&mut self, req: Request) -> Result<Value, RpcError> {
+        match req {
+            Request::ScriptRun { .. } => {
+                std::fs::write(self.0.join("project.toml"), "not = [toml").unwrap();
+                Err(RpcError::application("broken", "the script failed"))
+            }
+            _ => Ok(serde_json::json!({})),
+        }
+    }
+}
+
+/// W6-16 SMALL (1): a restore that fails is said on stderr, with the setting it could not put back and why. It is made to
+/// fail by [`BreaksTheProject`] (an unreadable `project.toml`, which does not depend on file permissions).
+#[test]
+fn a_restore_that_fails_is_reported() {
+    let sc = Scratch::new(&format!("w616-restore-fail-{}", std::process::id()));
+    let q = sc.join("q");
+    ok(&["new", &s(&q)]);
+    let f = sc.join("sound.smesh");
+    std::fs::write(&f, "// project setting: validity \"sound\"\nlet a = 1\n").unwrap();
+    let (project, script) = (s(&q), s(&f));
+    let mut input = Cursor::new(Vec::new());
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = {
+        let mut io = Io { stdin: &mut input, stdout: &mut out, stderr: &mut err };
+        let broken = q.clone();
+        run(["smesh", "-p", &project, "run", &script], &mut |_| Ok(Box::new(BreaksTheProject(broken.clone()))), &mut io)
+    };
+    let err = String::from_utf8(err).unwrap();
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("warning: the run failed and validity could not be put back to flat: "), "{err}");
+    assert!(!err.contains("validity put back to"), "{err}");
+    // The setting was switched for the run and stayed so: `project.toml` is what the endpoint left.
+    assert_eq!(std::fs::read_to_string(q.join("project.toml")).unwrap(), "not = [toml");
+}
+
+/// W6-16 SMALL (2): a header that names an unknown value is said on stderr and changes nothing; a script with no header
+/// line says nothing.
+#[test]
+fn an_unknown_validity_in_the_header_is_noted() {
+    let sc = Scratch::new(&format!("w616-unknown-{}", std::process::id()));
+    let q = sc.join("q");
+    ok(&["new", &s(&q)]);
+    ok(&["-p", &s(&q), "validity", "sound"]);
+    for (name, value) in [("bogus", "bogus"), ("capital", "Sound")] {
+        let (c, e) = run_on(&format!("// project setting: validity \"{value}\"\n"), &q, name);
+        assert_eq!(c, 0, "{e}");
+        let note = format!("note: the script's header names validity \"{value}\", which is not flat or sound");
+        assert!(e.contains(&note), "{e}");
+        assert_eq!(setting(&q), "sound", "{name}");
+    }
+    let (c, e) = run_on("let a = 1\n", &q, "none");
+    assert_eq!(c, 0, "{e}");
+    assert!(!e.contains("validity"), "{e}");
 }
