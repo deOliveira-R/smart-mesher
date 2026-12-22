@@ -185,7 +185,8 @@ lost the tracker names a cell the ray is not in**. No error is raised for those:
 - **Moving off the lattice helps less than the equal shifts suggested.** A vertical line through a vertex of z = 88.44 moved
   by 1e-3 cm in y alone is still lost in 201 of 8,082 cases (2.5%); moved in a general direction, in none.
 - **Characteristic tracks away from the planes** lose little, and the rate depends on the heights chosen. At the 16 seeded
-  heights of set b (none in a mesh plane, 7 outside the warped range) about 1.5 traces in 10,000: 403 of the 445 have walked
+  heights of set b (none in a mesh plane; 2 below z = 40.52, 1 between 40.52 and 99, 8 between 99 and 364, 1 at 410.4, 4 above
+  412) about 1.5 traces in 10,000: 403 of the 445 have walked
   their whole chord and report `Lost` instead of the boundary, the other 42 are within 1e-6 cm of the far side. Over the
   rays of set b that meet a warped cell that is 445 of 402,048 (0.11%). At layer mid heights of the warped range the same
   box laydown loses 120 of 267,976 (0.045%) and a laydown cyclic in one pin 926 of 1,469,952 (0.063%). **In** a warped plane:
@@ -216,6 +217,10 @@ None of these lines is lost on the same mesh with its columns made vertical (sec
 | pr plot slice rows | 101,640 | 2,508 (2.5%) | 71,013 | 100 | 74,844 / 0 | 0 / 97,906 / 0 |
 
 Sets dp and ap are the lines of d and of a's horizontal rows at offset 0, keyed otherwise; they are not added again.
+
+**A total is an average over its planes, positions and offsets and can hide a concentration.** Set d's 0.31% is over 104
+planes and 9 offsets, while the plane z = 40.52 at offset 0 alone loses 882 of 884 (table in section 4.3). Set a's rate is
+mostly rays that meet no warped cell (section 4.4).
 
 These columns do not show the rays that are not lost and name a wrong cell: section 4.8.
 
@@ -333,7 +338,8 @@ an edge. In the warped planes the picture is another one (section 4.11).
 666,882 (599 of 74,098 at offset 0), side face centres 701 of 723,582 (558 of 80,398), cap face centres **0** of 445,428.
 Bottom level 2,734, warped level 2,265 (a vertical line runs the whole height, so the level only chooses the x, y).
 
-**d.** x- and y-parallel 682 of 86,112 (0.79%), 4 angles per octant 1,907 of 741,312 (0.26%).
+**d.** x- and y-parallel 682 of 86,112 (0.79%), 4 angles per octant 1,907 of 741,312 (0.26%). Both are averages over 104 planes
+and 9 offsets; the plane z = 40.52 at offset 0 gives 882 of these 2,589 losses (by plane: section 4.3).
 
 **e, rays that start inside**, z = 88.44 (the other planes: section 4.9; lost / rays; all located, "nothing walked" counts the rays lost on their first step):
 
@@ -399,8 +405,8 @@ ones are errors of 6.0e-9, 4.9e-9 and 1.1e-8 cm on chords of 2 to 4 cm; by decad
 They are small, and they are over the bound.
 
 Sets j and el to il, chord sums over the bound on rays not lost (job `fix3`): j 0, il 0, el 37 (errors in the decades 1e-10
-to 1e-8), fl 19 (1e-8 and 1e-7; the largest of the report, 9.47e-7 cm on a chord of 395 cm, along a side face diagonal at
-z = 88.44), hl 2 (1e-9). kp 1,262, km 794, pr 100 (none above the 1e-7 decade). All 0 on the straightened mesh.
+to 1e-8), fl 19 (1e-8 and 1e-7), hl 2 (1e-9). The harness keeps the first such error of each row and the decades of all; the
+largest among those kept is 9.47e-7 cm on a chord of 395 cm (fl, along a side face diagonal at z = 88.44). kp 1,262, km 794, pr 100 (none above the 1e-7 decade). All 0 on the straightened mesh.
 
 Sets kp, km, pr (job `fix4`), cause `RecoveryFailed` in every case:
 
@@ -520,6 +526,9 @@ because they come from two subsets):
 
 The first rays of the wrong-cell kind and of set j are in sections 4.8 and 4.10.
 
+The first failing rays of the sets added after the third review are in sections 4.3 (dp), 4.11 (kp, km) and 4.12 (pr). The
+tables of 4.3, 4.4, 4.11 and 4.12 are printed by `lattice_tables.py` from the summary of `fix4`.
+
 The summaries of the jobs carry the first ray of each kind per (set, subset, offset), with 17 digits, and the first 60 rays
 past their chord of each row (`first past`); `lattice_tables.py <summary.txt>` prints them, with the largest step and walk
 over all rows (`max longest step`, `max longest walk`) and the class histograms.
@@ -528,7 +537,7 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 
 - **A plot slice or a row tally in a vertical plane.** A user plotting the x = 0 slice meets the defect at once: with rows
   every 0.1 cm, y-parallel rows lose 56% between z = 40 and 99 and 66% between 364 and 403 (about half on their first step,
-  the others within 0.01 cm of the far side); y-parallel rows at x = +-P and +P/2 and x-parallel rows at y = -P/2
+  the others after walking up to 0.01 cm beyond their chord); y-parallel rows at x = +-P and +P/2 and x-parallel rows at y = -P/2
   lose 11% to 20%, x = -P/2 and y = +P/2 under 1%, y = -P, 0, +P nothing; the grid-wall planes +-0.61015 and everything
   between z = 99 and 364 lose nothing (section 4.12).
   First failing ray: (0, -1.88976, 40.6) along +y, on the first step, at an edge.
@@ -550,8 +559,9 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
   placed on the lattice; a random collision site does not land there.
 - **A method-of-characteristics sweep** with cyclic tracking: what it meets depends on its heights. **If one of them is the
   plane z = 40.52, practically every track of that height is lost on its first step** (46,544 of 46,704, at 4 to 32 angles).
-  In the other warped planes 0% to 0.74% are lost. At heights off the planes the rate is small: 1 trace in 6,700 at the 16
-  heights of set b (7 of them outside the warped range), 1 in 1,400 to 2,300 at layer mid heights; these end `Lost` mostly
+  In the other warped planes 0% to 0.74% are lost. **x- and y-parallel rows lying in z = 40.52** (an xy plot or tally row
+  at that height) lose 92 of 92. At heights off the planes the rate is small: 1 trace in 6,700 at the 16 seeded heights of
+  set b (where they lie: section 4.1), 1 in 1,400 to 2,300 at layer mid heights of z = 40 to 403; these end `Lost` mostly
   at the far boundary instead of reaching it. No wrong cell was found on any of these tracks. A sweep that
   treats `Lost` as an error stops; one that drops the track biases the flux; one that keeps the segments still has no
   boundary event to reflect from.
@@ -727,7 +737,8 @@ x- and y-parallel rows, z = 40 + 0.1 i up to 402.9, both senses. Lost / rays; th
 | x and y at +-0.61015 (grid wall) | 0 | 0 | 0 |
 
 In all 2,508 of 101,640; 1,904 on an edge, 604 off all faces; 1,872 on the first step. In the x = 0 row 330 of 664 (z 40 to
-99) and 278 of 514 (z 364 to 403) are lost on the first step; all others stop less than 0.01 cm short of their chord. Rays not lost: 100 chord sums
+99) and 278 of 514 (z 364 to 403) are lost on the first step; all others (334 and 236) have walked beyond their chord, by less
+than 0.01 cm, when they report `Lost`. Rays not lost: 100 chord sums
 over the bound, 69 with a wrong cell (none over 1 cm, 35 over 1e-3 of the chord). First failing ray of the set:
 (-1.25984, 1.88976, 40.9) along -y; of the x = 0 row: (0, -1.88976, 40.6) along +y; both on the first step, at an edge.
 
