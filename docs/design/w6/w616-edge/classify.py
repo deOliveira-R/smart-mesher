@@ -530,7 +530,7 @@ def main(paths):
                     sub = [r for r in rows if r["cause"] == c]
                     o = collections.Counter(r[name][0] for r in sub)
                     w = sum(1 for r in sub if r[name][0] == "ok" and r[name][1] > FAR)
-                    print(f"W616|{tag}|{group}|counterfactual {name}|cause {c}|{dict(sorted(o.items()))}|of the ok, far cell: {w}")
+                    print(f"W616|{tag}|{group}|counterfactual {name}|cause {c}|{dict(sorted(o.items()))}|of the ok, far cell: {w} (max dist {max((r[name][1] for r in sub if r[name][0] == 'ok'), default=0.0):.3e})")
 
 
 if __name__ == "__main__":
