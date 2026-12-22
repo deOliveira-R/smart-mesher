@@ -1,0 +1,35 @@
+#!/bin/bash
+# W6-16 EDGE: every number of w616-edge.md in one command, in the cloud, from the checkout root:
+#   job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 60 \
+#     --worktree . --name w616-edge-all -- 'bash docs/design/w6/w616-edge/run.sh'
+# Copies the harness of ../w615-cut and this folder's Rust files into the sm-rt test tree IN THE CLOUD CHECKOUT ONLY.
+# The acceptance tests (accept.rs) are expected to FAIL today (red gate); their exit is reported, not hidden.
+set -u
+OUT=${JOB_OUT:-/tmp/w616-out}; mkdir -p "$OUT/dump"
+D=$(pwd)/docs/design/w6
+{ date; nproc; git log --oneline -1; } >> "$OUT/summary.txt" 2>&1
+cp "$D/w615-cut/cut.rs" crates/sm-rt/tests/it/w615cut.rs
+cp "$D/w615-cut/slanted.rs" crates/sm-rt/tests/it/w615slanted.rs
+cp "$D/w616-edge/edge.rs" crates/sm-rt/tests/it/w616edge.rs
+cp "$D/w616-edge/accept.rs" crates/sm-rt/tests/it/w616accept.rs
+printf 'mod w615cut;\nmod w615slanted;\nmod w616edge;\nmod w616accept;\n' >> crates/sm-rt/tests/it/main.rs
+export W616_OUT="$OUT/dump"
+cargo test --release -p sm-rt --test it w616edge:: -- --nocapture --test-threads=1 > "$OUT/edge.log" 2>&1
+echo "edge exit $?" >> "$OUT/summary.txt"
+grep -E 'test result|panicked|^test ' "$OUT/edge.log" >> "$OUT/summary.txt"
+# some rows share a line with the harness's "test ... " prefix
+grep -oE 'W616\|.*' "$OUT/edge.log" > "$OUT/rows.txt"
+for s in kuhn near; do
+  python3 -B "$D/w616-edge/validate.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" >> "$OUT/validate.txt" 2>&1
+  echo "validate $s exit $?" >> "$OUT/summary.txt"
+  python3 -B "$D/w616-edge/classify.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" > "$OUT/classify-$s.txt" 2>&1
+  echo "classify $s exit $?" >> "$OUT/summary.txt"
+done
+cargo test --release -p sm-rt --test it w616accept:: -- --include-ignored --test-threads=1 > "$OUT/accept.log" 2>&1
+echo "accept exit $? (red today is expected)" >> "$OUT/summary.txt"
+grep -E 'test result|panicked|of .* failed|^test ' "$OUT/accept.log" | cut -c1-600 >> "$OUT/summary.txt"
+cat "$OUT/validate.txt" >> "$OUT/summary.txt"
+# the dumps are large and rebuilt by this script
+rm -rf "$OUT/dump"
+cat "$OUT/rows.txt" >> "$OUT/summary.txt"
+true

@@ -5,6 +5,7 @@
 //! `control_cases` is the line generator of `w615_g_family_control_ordinary_tets` (gfam.rs), copied without change.
 use crate::common::*;
 use crate::w615cut::{Case, V3, add, trace, unit};
+// `add(a, b, k) = a + k b`, `sub`, `dot`, `cross` of the harness.
 use sm_mesh_api::{CellIx, FaceIx, MeshRead};
 use sm_rt::{MeshTracker, MeshTrackerBuilder};
 use sm_rt_api::{BoundarySpec, BuildInput, BuildOptions, ComplementPolicy, RegionRule, Scratch, Tracker};
@@ -431,5 +432,306 @@ fn w616_reproducers() {
                 println!("W616|repro|jitter {jitter}|{class}|cell {k}|corners {t:?}|start outside by {:e}|line interval {:?}", outside_by(&pl, p0), clip_tet(&pl, p0, d));
             }
         }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Lines in flight and generic starts. Everything below (meshes, strata, sizes, seeds, the one geometric rejection) was
+// written before the first run.
+
+/// Far-cell threshold of `classify.py`, relative to the coordinate scale.
+const FAR: f64 = 1e-12;
+
+struct Field {
+    m: sm_mesh_api::reference::ReferenceMesh,
+    t: MeshTracker,
+    planes: Vec<[(V3, f64); 4]>,
+    corners: Vec<[V3; 4]>,
+    /// Box half-widths and height are `scale` times the unit model's.
+    scale: f64,
+}
+
+fn scaled(m: &sm_mesh_api::reference::ReferenceMesh, s: f64) -> sm_mesh_api::reference::ReferenceMesh {
+    use sm_testkit::meshes::{CellSpec, build_mesh};
+    let pts: Vec<V3> = (0..m.vertex_count())
+        .map(|i| {
+            let p = crate::w615cut::pt(m, i);
+            [p[0] * s, p[1] * s, p[2] * s]
+        })
+        .collect();
+    let cells: Vec<CellSpec> = (0..m.cell_count())
+        .map(|c| {
+            let mut vs: Vec<usize> = m.cell_faces(CellIx::new(c)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+            vs.sort_unstable();
+            vs.dedup();
+            if dot(sub(pts[vs[1]], pts[vs[0]]), cross(sub(pts[vs[2]], pts[vs[0]]), sub(pts[vs[3]], pts[vs[0]]))) < 0.0 {
+                vs.swap(1, 2);
+            }
+            CellSpec::Template(sm_mesh_api::CellShape::Tet, vs)
+        })
+        .collect();
+    build_mesh(&pts, &cells, &mut sm_mesh_api::SerialAlloc::new()).expect("scaled mesh")
+}
+
+impl Field {
+    fn new(m: sm_mesh_api::reference::ReferenceMesh, scale: f64) -> Self {
+        let t = build_opts(&m, &opts_w615());
+        let corners: Vec<[V3; 4]> = (0..m.cell_count()).map(|c| corners(&m, c)).collect();
+        let planes = corners.iter().map(tet_planes).collect();
+        Self { m, t, planes, corners, scale }
+    }
+
+    fn hull(&self) -> Convex {
+        let s = self.scale;
+        Convex::boxed([-s, -s, 0.0], [s, s, s])
+    }
+
+    /// `(fate, books a far cell, closest approach to an edge of a traversed cell)`.
+    fn run(&self, p0: V3, d: V3, sc: &mut Scratch, edges: bool) -> (Fate, bool, f64) {
+        let len = self.hull().clip(p0, d).map_or(0.0, |x| x.1);
+        let (f, _, steps) = fate(&self.t, p0, d, len, sc);
+        let (mut at, mut far, mut near) = (0.0, false, f64::INFINITY);
+        for &(c, t) in &steps {
+            let c = c as usize;
+            if c < self.planes.len() {
+                if t > 1e-9 * self.scale {
+                    far |= [at, at + t].iter().any(|&x| outside_by(&self.planes[c], add(p0, d, x)) > FAR * self.scale);
+                }
+                if edges {
+                    let k = &self.corners[c];
+                    for i in 0..4 {
+                        for j in i + 1..4 {
+                            near = near.min(line_segment(p0, d, k[i], k[j]));
+                        }
+                    }
+                }
+            }
+            at += t;
+        }
+        (f, far, near)
+    }
+}
+
+/// Distance between the line `p + t d` (unit `d`) and the segment `a b`.
+fn line_segment(p: V3, d: V3, a: V3, b: V3) -> f64 {
+    let across = |v: V3| add(v, d, -dot(v, d));
+    let (u, w) = (across(sub(a, p)), across(sub(b, a)));
+    let ww = dot(w, w);
+    let s = if ww > 0.0 { (-dot(u, w) / ww).clamp(0.0, 1.0) } else { 0.0 };
+    let q = add(u, w, s);
+    dot(q, q).sqrt()
+}
+
+fn decade_bin(x: f64) -> usize {
+    (0..8).find(|&i| x < 10f64.powi(-14 + 2 * i as i32)).unwrap_or(8)
+}
+
+/// `[lines, lost, sum off, far cell]`.
+fn add4(a: [usize; 4], r: (Fate, bool, f64)) -> [usize; 4] {
+    [a[0] + 1, a[1] + usize::from(r.0 == Fate::Lost), a[2] + usize::from(r.0 == Fate::SumOff), a[3] + usize::from(r.1)]
+}
+
+fn uni(r: &mut sm_testkit::surf3::SplitMix64) -> f64 {
+    0.5 * (r.unit() + 1.0)
+}
+
+/// Generic rays: start uniform in the box, direction uniform; the closest approach to an edge as a histogram.
+#[test]
+fn w616_generic() {
+    use rayon::prelude::*;
+    let unit_box: [(&str, usize, usize, usize, f64, f64); 4] =
+        [("K0 6x6x4", 6, 6, 4, 0.0, 1.0), ("K 6x6x4", 6, 6, 4, 0.1, 1.0), ("R 30x30x30", 30, 30, 30, 0.1, 1.0), ("R100 30x30x30 x100", 30, 30, 30, 0.1, 100.0)];
+    for (name, nx, ny, nz, jitter, s) in unit_box {
+        let base = crate::w615slanted::kuhn_mesh(nx, ny, nz, jitter);
+        let f = Field::new(if s == 1.0 { base } else { scaled(&base, s) }, s);
+        let n = 2_000_000usize;
+        let (tot, hist) = (0..n)
+            .into_par_iter()
+            .map_init(Scratch::new, |sc, i| {
+                let mut r = sm_testkit::surf3::SplitMix64(0x0616_6E4E_0000_0000u64.wrapping_add((i as u64) << 8));
+                let p = [s * r.unit(), s * r.unit(), s * uni(&mut r)];
+                let d = unit(crate::w615cut::rdir(&mut r));
+                // `rdir` covers z >= 0; the sign flip makes it the whole sphere
+                let d = if r.unit() < 0.0 { [-d[0], -d[1], -d[2]] } else { d };
+                f.run(p, d, sc, true)
+            })
+            .fold(
+                || ([0usize; 4], [0usize; 9]),
+                |(a, mut h), r| {
+                    h[decade_bin(r.2 / s)] += 1;
+                    (add4(a, r), h)
+                },
+            )
+            .reduce(
+                || ([0usize; 4], [0usize; 9]),
+                |a, b| {
+                    let mut t = a.0;
+                    let mut h = a.1;
+                    for i in 0..4 {
+                        t[i] += b.0[i];
+                    }
+                    for i in 0..9 {
+                        h[i] += b.1[i];
+                    }
+                    (t, h)
+                },
+            );
+        println!(
+            "W616|generic|{name}|cells {}|rays {}|lost {}|sum off {}|far cell {}|closest edge approach / scale, bins <1e-14,<1e-12,...,<1,>=1 {hist:?}",
+            f.m.cell_count(),
+            tot[0],
+            tot[1],
+            tot[2],
+            tot[3]
+        );
+    }
+}
+
+/// Interior edges, interior vertices and interior faces of the unit-box mesh.
+fn features(f: &Field) -> (Vec<[V3; 2]>, Vec<V3>, Vec<[V3; 3]>) {
+    let inside = |p: V3| p[0].abs() < 0.99 && p[1].abs() < 0.99 && p[2] > 0.01 && p[2] < 0.99;
+    let pt = |i: usize| crate::w615cut::pt(&f.m, i);
+    let mut edges = std::collections::BTreeSet::new();
+    let mut faces = Vec::new();
+    for i in 0..f.m.face_count() {
+        let fi = FaceIx::new(i);
+        let l: Vec<usize> = f.m.face_vertices(fi).iter().map(|v| v.get()).collect();
+        for k in 0..3 {
+            let (a, b) = (l[k], l[(k + 1) % 3]);
+            if inside(pt(a)) && inside(pt(b)) {
+                edges.insert((a.min(b), a.max(b)));
+            }
+        }
+        if f.m.face_right(fi).is_some() {
+            faces.push([pt(l[0]), pt(l[1]), pt(l[2])]);
+        }
+    }
+    let verts = (0..f.m.vertex_count()).map(pt).filter(|&p| inside(p)).collect();
+    (edges.into_iter().map(|(a, b)| [pt(a), pt(b)]).collect(), verts, faces)
+}
+
+/// Lines that start at least 1e-5 (10 `tol`) from every edge and face and pass at a distance `r` from an edge, a vertex
+/// or along a face. A draw whose start is nearer than that, or outside the box, is drawn again (decided from geometry,
+/// before the tracker runs).
+#[test]
+fn w616_flight() {
+    use rayon::prelude::*;
+    for jitter in [0.0, 0.1] {
+        let f = Field::new(crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), 1.0);
+        let (edges, verts, faces) = features(&f);
+        for class in ["edge, random direction", "edge, angle 1e-2", "edge, angle 1e-4", "vertex, random direction", "face, angle 1e-4"] {
+            for off in [0.0, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6] {
+                let n = 20_000usize;
+                let res: Vec<(Fate, bool, f64)> = (0..n)
+                    .into_par_iter()
+                    .map_init(Scratch::new, |sc, i| {
+                        let mut r = sm_testkit::surf3::SplitMix64(0x0616_F11E_0000_0000u64.wrapping_add((i as u64) << 16));
+                        loop {
+                            let dir = crate::w615cut::rdir(&mut r);
+                            let dir = if r.unit() < 0.0 { [-dir[0], -dir[1], -dir[2]] } else { dir };
+                            let (target, d) = if class.starts_with("edge") {
+                                let e = edges[(uni(&mut r) * edges.len() as f64) as usize % edges.len()];
+                                let q = add(e[0], sub(e[1], e[0]), 0.1 + 0.8 * uni(&mut r));
+                                let along = unit(sub(e[1], e[0]));
+                                let d = if class.ends_with("1e-2") {
+                                    unit(add(along, crate::w615cut::perp(along, &mut r), 1e-2))
+                                } else if class.ends_with("1e-4") {
+                                    unit(add(along, crate::w615cut::perp(along, &mut r), 1e-4))
+                                } else {
+                                    dir
+                                };
+                                (q, d)
+                            } else if class.starts_with("vertex") {
+                                (verts[(uni(&mut r) * verts.len() as f64) as usize % verts.len()], dir)
+                            } else {
+                                let t = faces[(uni(&mut r) * faces.len() as f64) as usize % faces.len()];
+                                let (mut a, mut b) = (uni(&mut r), uni(&mut r));
+                                if a + b > 1.0 {
+                                    (a, b) = (1.0 - a, 1.0 - b);
+                                }
+                                let q = add(add(t[0], sub(t[1], t[0]), a), sub(t[2], t[0]), b);
+                                let nrm = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+                                (q, unit(add(crate::w615cut::perp(nrm, &mut r), nrm, 1e-4)))
+                            };
+                            let aim = add(target, crate::w615cut::perp(d, &mut r), off);
+                            let p0 = add(aim, d, -(0.15 + 0.15 * uni(&mut r)));
+                            let in_box = p0[0].abs() < 1.0 && p0[1].abs() < 1.0 && p0[2] > 0.0 && p0[2] < 1.0;
+                            let clear = in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5));
+                            if clear {
+                                return f.run(p0, d, sc, false);
+                            }
+                        }
+                    })
+                    .collect();
+                let t = res.into_iter().fold([0usize; 4], add4);
+                println!("W616|flight|jitter {jitter}|{class}|offset {off:e}|lines {}|lost {}|sum off {}|far cell {}", t[0], t[1], t[2], t[3]);
+            }
+        }
+    }
+}
+
+/// Starts near a face, an edge or a vertex (the case a source or a collision site can hit): the start at distance `delta`,
+/// direction random or (faces) at a set angle to the face. The first 2,000 of every stratum are dumped for `classify.py`.
+#[test]
+fn w616_near_starts() {
+    use rayon::prelude::*;
+    for jitter in [0.0, 0.1] {
+        let f = Field::new(crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), 1.0);
+        let (edges, verts, faces) = features(&f);
+        let mut dumped: Vec<(String, Case)> = Vec::new();
+        let mut strata: Vec<(String, u8, f64, f64)> = Vec::new();
+        for delta in [1e-12, 1e-9, 1e-7, 1e-6, 1e-5] {
+            for (name, ang) in [("random", -1.0), ("1e-3", 1e-3), ("1e-6", 1e-6), ("0", 0.0)] {
+                strata.push((format!("start near face delta {delta:e} angle {name}"), 0, delta, ang));
+            }
+            strata.push((format!("start near edge delta {delta:e}"), 1, delta, -1.0));
+            strata.push((format!("start near vertex delta {delta:e}"), 2, delta, -1.0));
+        }
+        for (si, (label, what, delta, ang)) in strata.iter().enumerate() {
+            let n = 20_000usize;
+            let res: Vec<(V3, V3, (Fate, bool, f64))> = (0..n)
+                .into_par_iter()
+                .map_init(Scratch::new, |sc, i| {
+                    let mut r = sm_testkit::surf3::SplitMix64(0x0616_57A7_0000_0000u64.wrapping_add(((si as u64) << 40) + ((i as u64) << 8)));
+                    let dir = crate::w615cut::rdir(&mut r);
+                    let dir = if r.unit() < 0.0 { [-dir[0], -dir[1], -dir[2]] } else { dir };
+                    let (p, d) = match what {
+                        0 => {
+                            let t = faces[(uni(&mut r) * faces.len() as f64) as usize % faces.len()];
+                            let (mut a, mut b) = (uni(&mut r), uni(&mut r));
+                            if a + b > 1.0 {
+                                (a, b) = (1.0 - a, 1.0 - b);
+                            }
+                            let q = add(add(t[0], sub(t[1], t[0]), a), sub(t[2], t[0]), b);
+                            let nrm = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+                            let side = if r.unit() < 0.0 { -1.0 } else { 1.0 };
+                            let d = if *ang < 0.0 {
+                                dir
+                            } else {
+                                let tilt = if r.unit() < 0.0 { -*ang } else { *ang };
+                                unit(add(crate::w615cut::perp(nrm, &mut r), nrm, tilt))
+                            };
+                            (add(q, nrm, side * delta), d)
+                        }
+                        1 => {
+                            let e = edges[(uni(&mut r) * edges.len() as f64) as usize % edges.len()];
+                            let q = add(e[0], sub(e[1], e[0]), 0.1 + 0.8 * uni(&mut r));
+                            (add(q, crate::w615cut::perp(unit(sub(e[1], e[0])), &mut r), *delta), dir)
+                        }
+                        _ => {
+                            let q = verts[(uni(&mut r) * verts.len() as f64) as usize % verts.len()];
+                            (add(q, unit(crate::w615cut::rdir(&mut r)), *delta), dir)
+                        }
+                    };
+                    (p, d, f.run(p, d, sc, false))
+                })
+                .collect();
+            for (p, d, _) in res.iter().take(2000) {
+                dumped.push((label.clone(), Case { kind: label.clone(), o: *p, d: *d, start: true, span: None }));
+            }
+            let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+            println!("W616|near start|jitter {jitter}|{label}|lines {}|lost {}|sum off {}|far cell {}", t[0], t[1], t[2], t[3]);
+        }
+        dump(&out_dir().join(format!("near-{jitter}.jsonl")), &f.m, &f.t, &dumped);
     }
 }
