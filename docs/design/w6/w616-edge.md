@@ -528,7 +528,7 @@ lines 1e-5 rad out of an edge at 1e4.
   near-parallel plane, section 7b), so the statement "not the rebuild" is true of the start class only.
 - **Forced on in every cell: it cures the in-flight class as far as its decisions go; its chord sums are then off at
   large coordinates for a reason of its own** (below). On 5c all 660 sums off become right and no far cell remains. On
-  5d and 5e no failing line is lost. At scales 1 and 100 every line becomes right.
+  5d and 5e no failing line is lost. At scales 1 and 100 every line tried becomes right.
 
 **The sum errors of flight2x, and their cause** (`classify.py`, rows `flight2x chords`). The rule's line is the pair of
 floats `(o, o2 = fl(o + d))` (`w615-flight.md` section 6; `core.Line`). `o2 - o` is not `d`: it differs by the rounding
@@ -543,8 +543,15 @@ which is the criterion (1e-9, unchanged):
 | isotropic, x1e4, jittered: right today | 3,000 | 1,198 | 5.2e-7 |
 | isotropic, x1e4, flat grid: right today | 3,000 | 1,198 | 5.2e-7 |
 | isotropic, x1: right today | 3,000 | 0 | 7.6e-15 |
-| edge tilt 1e-5, x1e4: right today | 2,966 | 1,154 | 2.9e-8 |
-| the aim sets of 5d and 5e: pending job `rev5` | | | |
+| edge tilt 1e-5, x1e4: right today | 3,000 | 1,168 | 2.9e-8 |
+| 5d, x1e4: right today (face, edge-in, edge-all: 7,309 of 18,500; 3,166 of 9,536; 3,200 of 9,474) | 37,510 | 13,675 | 2.0e-7 |
+| 5d, x1e4: failing or booking a far cell today | 52,490 | 16,388 | 1.7e-7 |
+| 5d, x1e3: right today | 35,049 | 2 | 1.1e-9 |
+| 5d, x1e3: failing or booking a far cell today | 54,951 | 3 | 1.2e-9 |
+| 5d, x1 and x100: failing, far-cell and every 10th right line | 110,678 | 0 | 1.5e-11 |
+| 5e, x1e4: right today | 23,564 | 9,417 | 1.4e-7 |
+| 5e, x1e4: failing or booking a far cell today | 6,436 | 2,717 | 3.7e-8 |
+| 5e, other scales and the shifted mesh: the same selection (every right line at 1e3) | 45,792 | 0 | 5.5e-10 |
 So it is not a property of the aimed lines and not of the grazing class: it hits ordinary rays at large coordinates, and
 it would apply wherever the rule runs, so also on the non-planar meshes F29 item 3 is meant for (not measured there). A
 representation that keeps `d` itself (the pair `(o, d)`) is the obvious thing to try; it was not tried. No line was lost.
