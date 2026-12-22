@@ -180,7 +180,7 @@ lost the tracker names a cell the ray is not in**. No error is raised for those:
   y-parallel in the plane x = 0 through the pin centres: **664 of
   1,180 (56%)** for z 40 to 99 and **514 of 778 (66%)** for z 364 to 403; x = +-P lose 11% to 20%, x = +P/2 16% to 17%,
   y = -P/2 15% to 17%; between z = 99 and 364 every such row loses 0 (section 4.12). Pooled figures such as 35 of 630 (set a,
-  y) hide this. Above 402.9 only set ap sampled a warped cell, at one height: at z = 409.6875 the y-parallel rows lose 2 of 2
+  y) hide this. Above 402.9 the loss by position is known from set ap, at one height: at z = 409.6875 its y-parallel rows lose 2 of 2
   at x = 0 and 1 of 2 at x = -1.25984 (first ray (0, -1.88976, 409.6875) along +y, first step, warp of the cell 9.0e-6).
 - **Tilted lines lying in the vertical lattice planes** x = c or y = c (oblique rows of a vertical plot slice, r-z tracks
   through pin centres and pin boundaries) lose too, so this is not a matter of horizontal rows: **3,221 of 87,120** (3.7%), in
@@ -752,8 +752,9 @@ wrong cell. First failing ray: (1.88976, -1.715703157894737, 91.29240416666664) 
 ### 4.12 Plot slice rows (set pr, job `20261222-120923-w616-latt-fix4`)
 
 x- and y-parallel rows, z = 40 + 0.1 i up to 402.9, both senses. **This set stops at 402.9 and does not cover 403 to
-411.81**, where warped cells still are: there only set ap sampled them, at z = 409.6875, and lost rays (section 4.4). The top of
-the upper band is therefore not known more closely than "at least 409.7". Set km also stops at 403. Lost / rays; the straightened mesh loses 0. Zones: z 40 to
+411.81**, where warped cells still are. Set ap lost rays there, at z = 409.6875 (section 4.4), so the top of the upper band
+is not known more closely than "at least 409.7". Set km also stops at 403. Set d has rows in the planes z = 408.836 and
+411.806, but its losses there are pooled with those of the other planes (section 4.3, "the other 89 planes"). Lost / rays; the straightened mesh loses 0. Zones: z 40 to
 99 (1,180 rays a row), z 99 to 364 (5,302), z 364 to 403 (778).
 
 | row | z 40 to 99 | z 99 to 364 | z 364 to 403 |
@@ -823,8 +824,8 @@ The plane x = 0 by angle and band (lost / traces):
 - Characteristic tracks: one spacing (0.05; 0.2 in set d), starts at the laydown's mid points. Which heights a real code
   would take was not considered; a layer plane such as z = 40.52 is met only by a height placed on it.
 - Plot slices: vertical slices at seven positions only; this harness has no xy slice (set d's rows are the nearest) and no
-  other pixel pitch. Rows of set pr stop at z = 402.9 and set km at 403: between there and 411.81 the only sample of a warped
-  cell by horizontal x- or y-parallel rows is set ap's at z = 409.6875.
+  other pixel pitch. Rows of set pr stop at z = 402.9 and set km at 403. Between there and 411.81 the report has, for x- and
+  y-parallel rows, set ap's height z = 409.6875 and set d's planes 408.836 and 411.806, which are not broken out by plane.
 - The tilted lines in vertical lattice planes (section 4.13) and the random starts inside the warped planes (section 4.1) are
   from the review's job `20261222-124458-w616-latt-rev6` only, not ported into `lattice.rs`. Tilted lines in other planes of
   the mesh (the grid walls) were not run by either.
