@@ -1,13 +1,62 @@
 """W6-15 PROTOA: seeded generators of the test lines (all from random.Random seeded by (seed, case, kind, index))."""
 import zlib
 from core import *
-from reference import locate_exact
+from reference import locate_exact, surface_stretches
 
 KINDS = ["apex", "spoke", "triplane", "parallel", "touch", "edge", "start_apex", "start_spoke", "start_edge", "limit", "scatter"]
 
 
 def rng_for(seed, case, kind, i):
     return random.Random(zlib.crc32(f"{seed}/{case}/{kind}/{i}".encode()))
+
+
+# The generators of W6-15 called libm (sin, cos, log10, **, gauss), whose last bit differs between machines. They are
+# free of it now (+ - * / and sqrt only: IEEE, the same bits everywhere). LIBM = True (run.py --libm) runs the old ones,
+# line for line as before, for comparison.
+LIBM = False
+DEC16 = (1e-16, 1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0)
+TAN1 = 1.5574077246549023  # tan(1 rad)
+
+
+def log_uniform(r, lo, hi):
+    """A value in [10^lo, 10^hi] (integers lo, hi), log-like: a decade from the table times a uniform mantissa."""
+    if LIBM:
+        return 10 ** r.uniform(lo, hi)
+    return DEC16[r.randrange(lo, hi) + 16] * r.uniform(1, 10)
+
+
+def log_between(r, lo, hi):
+    """A value in [lo, hi] (floats within the table), log-like."""
+    if LIBM:
+        return 10 ** r.uniform(math.log10(lo), math.log10(hi))
+    while True:
+        v = r.choice(DEC16) * r.uniform(1, 10)
+        if lo <= v <= hi:
+            return v
+
+
+def circle(r):
+    """(cos, sin) of a random angle."""
+    if LIBM:
+        ph = r.uniform(0, 2 * math.pi)
+        return math.cos(ph), math.sin(ph)
+    while True:
+        a, b = r.uniform(-1, 1), r.uniform(-1, 1)
+        q = a * a + b * b
+        if 0.01 < q <= 1:
+            q = math.sqrt(q)
+            return a / q, b / q
+
+
+def arc1(r):
+    """(cos, sin) of a random angle in [0, 1] rad."""
+    if LIBM:
+        ang = r.uniform(0, 1.0)
+        return math.cos(ang), math.sin(ang)
+    while True:
+        c, s = circle(r)
+        if c > 0 and 0 <= s <= TAN1 * c:
+            return c, s
 
 
 def frame(face):
@@ -19,10 +68,12 @@ def frame(face):
 
 
 def tilt_of(r):
-    return r.choice((-1, 1)) * 10 ** r.uniform(-9, -1)
+    return r.choice((-1, 1)) * log_uniform(r, -9, -1)
 
 
 def rand_unit(r):
+    if not LIBM:
+        return _ball(r)
     while True:
         v = (r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1))
         if norm3(v) > 1e-3:
@@ -112,8 +163,8 @@ def gen(M, case, seed, kind, i):
     n, e1, e2 = frame(wf)
     apex = wf.apex
     L = r.uniform(0.3, 0.9)
-    phi = r.uniform(0, 2 * math.pi)
-    tang = add3(mul3(e1, math.cos(phi)), mul3(e2, math.sin(phi)))
+    cphi, sphi = circle(r)
+    tang = add3(mul3(e1, cphi), mul3(e2, sphi))
     tau = tilt_of(r)
     if kind in ("apex", "limit", "start_apex"):
         d = unit3(add3(tang, mul3(n, tau)))
@@ -138,18 +189,18 @@ def gen(M, case, seed, kind, i):
         Q = add3(a, add3(mul3(sub3(b, a), u1), mul3(sub3(c, a), u2)))
         nt = unit3(cross3(sub3(b, a), sub3(c, a)))
         e = unit3(sub3(b, a))
-        ph = r.uniform(0, 2 * math.pi)
-        inpl = add3(mul3(e, math.cos(ph)), mul3(cross3(nt, e), math.sin(ph)))
+        cph, sph = circle(r)
+        inpl = add3(mul3(e, cph), mul3(cross3(nt, e), sph))
         d = unit3(add3(inpl, mul3(nt, tau)))
     elif kind == "parallel":
-        off = r.choice((-1, 1)) * 10 ** r.uniform(-12, -3)
+        off = r.choice((-1, 1)) * log_uniform(r, -12, -3)
         Q = add3(apex, mul3(n, off))
         d = unit3(add3(tang, mul3(n, tau)))
     elif kind == "touch":
         h = None
         for _ in range(20):
-            ph = r.uniform(0, 2 * math.pi)
-            tang = add3(mul3(e1, math.cos(ph)), mul3(e2, math.sin(ph)))
+            cph, sph = circle(r)
+            tang = add3(mul3(e1, cph), mul3(e2, sph))
             h = surface_height(wf, tang)
             if h is not None and abs(h) > 1e-6:
                 break
@@ -158,7 +209,7 @@ def gen(M, case, seed, kind, i):
         lo, hi = 1e-9, 0.9 * abs(h)
         if hi <= lo:
             return None
-        tau = r.choice((-1, 1)) * 10 ** r.uniform(math.log10(lo), math.log10(hi))
+        tau = r.choice((-1, 1)) * log_between(r, lo, hi)
         d = unit3(add3(tang, mul3(n, tau)))
         Q = apex
     elif kind in ("edge", "start_edge"):
@@ -178,11 +229,11 @@ def gen(M, case, seed, kind, i):
         a = r.uniform(0, 1)
         k = r.randrange(len(wf.ring))
         Q = add3(apex, mul3(sub3(M.verts[wf.ring[k]], apex), 0.6 * a))
-        ang = r.uniform(0, 1.0)
-        dd = add3(mul3(n, math.cos(ang)), mul3(tang, math.sin(ang)))
+        cang, sang = arc1(r)
+        dd = add3(mul3(n, cang), mul3(tang, sang))
         d = unit3(dd if r.random() < 0.5 else mul3(dd, -1.0))
-        ph2 = r.uniform(0, 2 * math.pi)
-        sp["scatter"] = dict(face=wf.ix, phi=ph2, tau=tilt_of(r), flip=r.random() < 0.5)
+        circ = circle(r)
+        sp["scatter"] = dict(face=wf.ix, circ=circ, tau=tilt_of(r), flip=r.random() < 0.5)
         sp["wf"] = wf.ix
         sp["Q"] = Q
     else:
@@ -200,8 +251,8 @@ def gen(M, case, seed, kind, i):
         if sp["starts"][0] == NONE:
             return None
     if kind == "limit":
-        d1 = r.choice((-1, 1)) * 10 ** r.uniform(-16, -9)
-        d2 = 10 ** r.uniform(-9, -4)
+        d1 = r.choice((-1, 1)) * log_uniform(r, -16, -9)
+        d2 = log_uniform(r, -9, -4)
         sp["limits"] = (L + d1, L + d1 + d2)
     sp["P0"], sp["d"] = P0, d
     return sp
@@ -211,7 +262,7 @@ def scatter_dir(M, spec):
     sc = spec
     f = M.faces[sc["face"]]
     n, e1, e2 = frame(f)
-    t = add3(mul3(e1, math.cos(sc["phi"])), mul3(e2, math.sin(sc["phi"])))
+    t = add3(mul3(e1, sc["circ"][0]), mul3(e2, sc["circ"][1]))
     d = unit3(add3(t, mul3(n, sc["tau"])))
     return mul3(d, -1.0) if sc["flip"] else d
 
@@ -221,7 +272,7 @@ def scatter_dir(M, spec):
 WHERE = ["face", "edge", "vertex", "apex"]
 BOUND_KINDS = ([f"start_boundary/{w}/{d}" for w in WHERE for d in ("in", "tan", "tantilt", "out")]
                + [f"enter_outside/{w}/{h}" for w in WHERE for h in ("aim", "graze")]
-               + [f"reflect/{w}" for w in WHERE] + ["audit", "gate"])
+               + [f"reflect/{w}" for w in WHERE] + ["in_face/start", "in_face/through", "audit", "gate"])
 DEC = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 
 
@@ -378,6 +429,31 @@ def gen_bound(M, case, seed, kind, i):
                     return dict(P0=P0, d=d, reflect=False, starts=[NONE])
             except ArithmeticError:
                 pass
+        return None
+    if part[0] == "in_face":
+        # a line that runs IN a planar face (interior or boundary): the exact zero of the whole triangle
+        for _ in range(40):
+            f = r.choice([f for f in M.faces if f.planar])
+            t = r.choice(f.tris)
+            a_, b_, c_ = t.pts
+            u1, u2 = r.random(), r.random()
+            if u1 + u2 > 1:
+                u1, u2 = 1 - u1, 1 - u2
+            q = add3(a_, add3(mul3(sub3(b_, a_), u1), mul3(sub3(c_, a_), u2)))
+            e1 = unit3(sub3(b_, a_))
+            e2 = cross3(unit3(cross3(sub3(b_, a_), sub3(c_, a_))), e1)
+            ca, sa = circle(r)
+            d = e1 if r.random() < 0.25 else unit3(add3(mul3(e1, ca), mul3(e2, sa)))
+            P0 = q if part[1] == "start" else madd3(q, d, -r.uniform(0.3, 0.9))
+            P1 = add3(P0, d)
+            if not surface_stretches(M, frs(P0), sub3(frs(P1), frs(P0))):
+                continue  # rounding took the line out of the plane
+            if part[1] == "start":
+                return dict(P0=P0, d=d, reflect=False, starts=near_cells(M, P0, 1e-6) + [NONE])
+            try:
+                return dict(P0=P0, d=d, reflect=False, starts=[locate_exact(M, frs(P0))])
+            except ArithmeticError:
+                continue
         return None
     lo, hi = _bbox(M)
     for _ in range(60):

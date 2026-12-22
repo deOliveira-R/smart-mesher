@@ -96,13 +96,18 @@ def judge_adm(iv, crit, steps, status, B):
         if cell not in adm:
             r["wrong"] = True
             break
-    # every change of cell of the walk lies on a critical point of the line
-    kept = [(c, l) for c, l in merge_thresh(steps, 1e-9)]
+    # every change of cell of the walk lies on a critical point of the line. A change elsewhere is a chord failure.
+    # `midface` is a DIAGNOSIS, not a verdict: every such change is between two cells that are both admissible there, i.e.
+    # the walk changes sides in the middle of a face the line runs in.
+    kept = merge_thresh([s for s in steps if s[0] != NONE], 1e-9)
     x = gap_of(steps) if kept else 0.0
-    for c, l in merge_thresh([s for s in steps if s[0] != NONE], 1e-9)[:-1]:
+    mid = []
+    for (c, l), (c2, _) in zip(kept, kept[1:]):
         x += l
         if min(abs(x - y) for y in crit) > B + 1e-9:
             r["chord"] = True
+            mid.append(any(x0 < x < x1 and c in adm and c2 in adm for x0, x1, adm in iv))
+    r["midface"] = bool(mid) and all(mid) and not r["wrong"]
     return r
 
 
@@ -196,12 +201,12 @@ def get_mesh(g, w, o):
 
 
 def task(a):
-    g, w, o, seed, kind, lo, hi = a
+    g, w, o, seed, kind, lo, hi, rules = a
     M = get_mesh(g, w, o)
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, lost=0, wrong=0, chord=0, repeat=0, skip=0, adm=0, first=None) for r in RULES}
+    acc = {r: dict(lines=0, lost=0, wrong=0, chord=0, repeat=0, skip=0, adm=0, midface=0, first=None) for r in rules}
     gen_none = 0
     h = hashlib.sha256()
     for i in range(lo, hi):
@@ -211,7 +216,7 @@ def task(a):
             continue
         h.update(repr(([x.hex() for x in spec["P0"]], [x.hex() for x in spec["d"]], spec["starts"])).encode())
         cache = {}
-        for rule in RULES:
+        for rule in rules:
             worst, skip, adm = None, False, False
             for c in spec["starts"]:
                 res = walk_line(M, spec, rule, c, B, cache)
@@ -230,6 +235,7 @@ def task(a):
             j = worst[1]
             x["lines"] += 1
             x["adm"] += adm
+            x["midface"] += bool(j.get("midface"))
             for f in ("lost", "wrong", "chord", "repeat"):
                 x[f] += bool(j[f])
             if failed(j) and x["first"] is None:
@@ -249,12 +255,16 @@ def main():
     ap.add_argument("--n", type=int, default=40, help="lines per case, seed and sub-kind")
     ap.add_argument("--kinds", default=",".join(LN.BOUND_KINDS))
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    ap.add_argument("--rules", default=",".join(RULES))
     a = ap.parse_args()
-    if a.quick:
-        a.warps, a.seeds, a.n = "0.02", "1", 3
+    if a.quick:  # sets what the command line did not say
+        a.warps = "0.02" if a.warps == ap.get_default("warps") else a.warps
+        a.seeds = "1" if a.seeds == ap.get_default("seeds") else a.seeds
+        a.n = 3 if a.n == ap.get_default("n") else a.n
     geoms, warps = a.geoms.split(","), [float(x) for x in a.warps.split(",")]
     seeds, kinds, offs = [int(x) for x in a.seeds.split(",")], a.kinds.split(","), a.offsets.split(",")
     tasks = []
+    rules = tuple(a.rules.split(","))
     for g in geoms:
         for w in warps:
             for o in offs:
@@ -262,10 +272,10 @@ def main():
                     if k in ("audit", "gate"):
                         if g == "b" and o == "origin" and seeds:
                             n = len(LN.fixed_lines(build(g, w, o), k))
-                            tasks += [(g, w, o, 0, k, lo, min(lo + 50, n)) for lo in range(0, n, 50)]
+                            tasks += [(g, w, o, 0, k, lo, min(lo + 50, n), rules) for lo in range(0, n, 50)]
                         continue
                     for s in seeds:
-                        tasks.append((g, w, o, s, k, 0, a.n))
+                        tasks.append((g, w, o, s, k, 0, a.n, rules))
     with mp.Pool(a.jobs) as pool:
         results = []
         for n, res in enumerate(pool.imap_unordered(task, tasks, chunksize=1)):
@@ -275,8 +285,8 @@ def main():
     results.sort(key=lambda x: x[0])
     agg, tot, firsts, none = {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "lost", "wrong", "chord", "repeat", "skip", "adm")
-    for (g, w, o, s, k, lo, hi), acc, gn, h in results:
+    fields = ("lines", "lost", "wrong", "chord", "repeat", "skip", "adm", "midface")
+    for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
         hl.update(h.encode())
         none[k] = none.get(k, 0) + gn
         for r, v in acc.items():
@@ -291,12 +301,14 @@ def main():
     out = [f"# W6-16 BOUND results (geoms {a.geoms}, warps {a.warps}, offsets {a.offsets}, seeds {a.seeds}, n {a.n})", "",
            "Each cell: judged lines / lost / wrong cell / chord (or outside distance) off / repeated / skipped (reference only: a "
            "chord within a factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).", "",
-           "| kind | " + " | ".join(RULES) + " | not generated |", "|---|" + "---|" * (len(RULES) + 1)]
+           "| kind | " + " | ".join(rules) + " | not generated |", "|---|" + "---|" * (len(rules) + 1)]
     for k in kinds:
-        out.append(f"| {k} | " + " | ".join(cell(agg.get((k, r))) for r in RULES) + f" | {none.get(k, 0)} |")
-    out += ["", "| geometry | " + " | ".join(RULES) + " |", "|---|" + "---|" * len(RULES)]
+        out.append(f"| {k} | " + " | ".join(cell(agg.get((k, r))) for r in rules) + f" | {none.get(k, 0)} |")
+    out += ["", "| geometry | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
     for g in geoms + ["all"]:
-        out.append(f"| {g} | " + " | ".join(cell(tot.get((g, r))) for r in RULES) + " |")
+        out.append(f"| {g} | " + " | ".join(cell(tot.get((g, r))) for r in rules) + " |")
+    out += ["", "Chord failures that are only a change of side in the middle of a face the line runs in (both cells admissible), of all chord failures: "
+            + ", ".join(f"{r}: {tot.get(('all', r), {}).get('midface', 0)} of {tot.get(('all', r), {}).get('chord', 0)}" for r in rules)]
     out += ["", "## First failing line per (kind, rule)", ""]
     for key in sorted(firsts):
         out.append(f"- {key}: {firsts[key]}")

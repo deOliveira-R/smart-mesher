@@ -80,7 +80,7 @@ def geom_b(delta, off):
         # interior face at corner k between cell k-1 and cell k
         b.face([c0, bk, tk, c1], (k - 1) % 4, k)
     m = b.finish("b", 4)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [i for i, f in enumerate(m.faces) if f.right != NONE]  # by structure, so that warp 0 runs too
     core = (b.verts[b.vid(c0)], b.verts[b.vid(c1)])
     m.edges = [dict(a=core[0], b=core[1], dirs=[(0, -1, 0.0), (0, 1, 0.0), (1, 0, 0), (-1, 0, 0)])]
     return m
@@ -117,7 +117,7 @@ def geom_c(w, off):
     b.face([(0, -1, -1), (1, -1, -1), (1, -1, g(1, -1)), (0, -1, 0)], 3, NONE)
     b.face([(0, 1, -1), (1, 1, -1), (1, 1, g(1, 1)), (0, 1, 0)], 3, NONE)
     m = b.finish("c", 4)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [2, 3]  # the surface z = w x y
     e0, e1 = b.verts[b.vid((0, -1, 0))], b.verts[b.vid((0, 1, 0))]
     # A -> C and C -> A (diagonal), D -> B and B -> D
     m.edges = [dict(a=e0, b=e1, dirs=[(-1, 0, -1), (1, 0, 1), (-1, 0, 1), (1, 0, -1)])]
@@ -147,7 +147,7 @@ def geom_d(w, off):
     b.face([(0, -1, 0), (1, -1, 0), (1, -1, 1), (-w, -1, 1)], 2, NONE)
     b.face([(0, 1, 0), (1, 1, 0), (1, 1, 1), (w, 1, 1)], 2, NONE)
     m = b.finish("d", 3)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [7]  # W
     e0, e1 = b.verts[b.vid((0, -1, 0))], b.verts[b.vid((0, 1, 0))]
     # from A (below) up into B (x<0) or C (x>0), and back down
     m.edges = [dict(a=e0, b=e1, dirs=[(-0.3, 0, 1), (0.3, 0, 1), (-1, 0, 1), (1, 0, 1), (0.3, 0, -1), (-0.3, 0, -1), (1, 0, -1), (-1, 0, -1)])]
@@ -173,7 +173,7 @@ def geom_e(h, off):
         b.face([W[k], W[j], hi[j], hi[k]], 1, NONE)
     m = b.finish("e", 2)
     m.edges = []
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [0, 1, 2]
     return m
 
 

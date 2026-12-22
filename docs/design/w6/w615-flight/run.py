@@ -5,6 +5,7 @@
 Every line is generated from a seed (lines.py), judged against the independent reference (reference.py), and run under
 every rule. Output: a markdown table per geometry and line kind, the first failing line of each kind, and a JSON file."""
 import argparse
+import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -59,7 +60,7 @@ def run_ray(M, step, st, limits=(), max_steps=300, stop_at_warped=False):
         if end == "boundary":
             status = "end"
             break
-        if stop_at_warped and not M.faces[st.entry].planar:
+        if stop_at_warped and st.entry in M.warped:  # by structure (at warp 0 the face is flat and the line still changes there)
             status = "stopped"
             break
     return steps, status, ncross, runs
@@ -84,6 +85,15 @@ def judge(M, ref, steps, status, ncross, runs, B):
     # conditioned bound: a position error of B moves a crossing at angle alpha to the surface by B / sin(alpha)
     r["chord2"] = err > B * max(1.0, 1.0 / ref.sinmin)
     return r
+
+
+def line_hash(M, case, seed, kind, lo, hi):
+    h = hashlib.sha256()
+    for i in range(lo, hi):
+        sp = LN.gen(M, case, seed, kind, i)
+        if sp is not None:
+            h.update(repr(([x.hex() for x in sp["P0"]], [x.hex() for x in sp["d"]], [float(x).hex() for x in sp["limits"]], sp["starts"])).encode())
+    return h.hexdigest()
 
 
 def fmt_seq(s):
@@ -112,14 +122,12 @@ def one_line(M, spec, rules, B):
             P1 = Line(st.pos, d2).o2
             ref = reference(M, st.pos, P1)
             if ref.onsurface or ref.ambig or not ref.last_outside:
-                out[name] = "skip"
+                out[name] = "skip"  # for THIS rule only: the second line starts where this rule put the particle
                 continue
             steps, status, nc, runs = run_ray(M, step, st)
             out[name] = judge(M, ref, steps, status, nc, runs, B)
             out[name]["ref"] = fmt_seq(ref.seq)
             out[name]["trk"] = fmt_seq(merge_thresh(steps, 1e-9))
-        if any(v == "skip" for v in out.values()):
-            return "skip"
         return out
     ref = reference(M, P0, Line(P0, d).o2)
     if ref.onsurface or ref.ambig or not ref.last_outside or not ref.seq:
@@ -149,6 +157,10 @@ _MESH = {}
 COST = {}  # per rule in this process: steps, edge-sign calls, exact fallbacks, perturbed calls, exact parameters, tie-break parameters
 
 
+def set_libm(flag):
+    LN.LIBM = flag
+
+
 def get_mesh(g, w, o):
     k = (g, w, o)
     if k not in _MESH:
@@ -165,9 +177,10 @@ def task(a):
     rules = {k: RULES[k] for k in rule_names}
     case = f"{g}/{w}/{o}"
     c_start = {k: list(v) for k, v in COST.items()}
-    acc = {k: dict(lines=0, lost=0, wrong=0, chord=0, chord2=0, repeat=0, allfail=0, err=0.0, first=None) for k in rules}
+    acc = {k: dict(lines=0, lost=0, wrong=0, chord=0, chord2=0, repeat=0, allfail=0, err=0.0, first=None, rskip=0) for k in rules}
     skipped = 0
     gen_none = 0
+    lh = line_hash(M, case, seed, kind, lo, hi)
     for i in range(lo, hi):
         spec = LN.gen(M, case, seed, kind, i)
         if spec is None:
@@ -178,6 +191,9 @@ def task(a):
             skipped += 1
             continue
         for k, j in res.items():
+            if j == "skip":
+                acc[k]["rskip"] += 1
+                continue
             a_ = acc[k]
             a_["lines"] += 1
             a_["lost"] += j["lost"]
@@ -191,7 +207,7 @@ def task(a):
             if (j["lost"] or j["wrong"] or j["chord"] or j["repeat"]) and a_["first"] is None:
                 a_["first"] = dict(case=case, seed=seed, kind=kind, i=i, P0=spec["P0"], d=spec["d"], limits=spec["limits"],
                                    judgement={x: j.get(x) for x in ("lost", "wrong", "chord", "repeat", "err", "info", "start", "ref", "trk")})
-    return (g, w, o, seed, kind), acc, skipped, gen_none, B, {k: [a - b for a, b in zip(v, c_start.get(k, [0] * 6))] for k, v in COST.items()}
+    return (g, w, o, seed, kind, lo), acc, skipped, gen_none, B, {k: [a - b for a, b in zip(v, c_start.get(k, [0] * 6))] for k, v in COST.items()}, lh
 
 
 def main():
@@ -207,9 +223,14 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--kinds", default=",".join(LN.KINDS))
     ap.add_argument("--out", default="")
+    ap.add_argument("--libm", action="store_true", help="the line generators of W6-15 (they call libm), for comparison")
     a = ap.parse_args()
-    if a.quick:
-        a.warps, a.seeds, a.n, a.offsets = "0.02", "1", 220, "origin,offset"
+    LN.LIBM = a.libm
+    if a.quick:  # --quick sets what the command line did not say (W6-16: `--quick --warps 0` used to run warp 0.02)
+        dflt = {k: ap.get_default(k) for k in ("warps", "seeds", "n")}
+        a.warps = "0.02" if a.warps == dflt["warps"] else a.warps
+        a.seeds = "1" if a.seeds == dflt["seeds"] else a.seeds
+        a.n = 220 if a.n == dflt["n"] else a.n
     geoms, warps, offs = a.geoms.split(","), [float(x) for x in a.warps.split(",")], a.offsets.split(",")
     seeds, kinds, rule_names = [int(x) for x in a.seeds.split(",")], a.kinds.split(","), a.rules.split(",")
     tasks = []
@@ -224,7 +245,7 @@ def main():
                             tasks.append((g, w, o, s, k, lo, min(lo + 25, per), rule_names))
     t0 = time.time()
     results = []
-    with mp.Pool(a.jobs) as pool:
+    with mp.Pool(a.jobs, initializer=set_libm, initargs=(a.libm,)) as pool:
         for n, res in enumerate(pool.imap_unordered(task, tasks, chunksize=1)):
             results.append(res)
             if n % 50 == 0:
@@ -235,7 +256,11 @@ def main():
     cases = {}
     perseed = {}
     cost = {}
-    for (g, w, o, s, k), acc, sk, gn, B, cs in results:
+    rskip = {}
+    LH = hashlib.sha256()
+    results.sort(key=lambda x: x[0])  # not completion order: the output is a function of the arguments only
+    for (g, w, o, s, k, _lo), acc, sk, gn, B, cs, lh in results:
+        LH.update(lh.encode())
         for r, v in cs.items():
             cost[r] = [a + b for a, b in zip(cost.get(r, [0] * 6), v)]
         for r, v in acc.items():
@@ -244,6 +269,7 @@ def main():
             x = agg.setdefault((g, k, r), dict(lines=0, lost=0, wrong=0, chord=0, chord2=0, repeat=0, allfail=0, err=0.0))
             for f in ("lines", "lost", "wrong", "chord", "chord2", "repeat", "allfail"):
                 x[f] += v[f]
+            rskip[r] = rskip.get(r, 0) + v["rskip"]
             x["err"] = max(x["err"], v["err"])
             c = cases.setdefault((g, w, o, r), dict(lines=0, lost=0, wrong=0, chord=0, chord2=0, repeat=0, allfail=0))
             for f in ("lines", "lost", "wrong", "chord", "chord2", "repeat", "allfail"):
@@ -254,7 +280,8 @@ def main():
         x["n"] += sk
         x["gen_none"] += gn
     rules = rule_names
-    print(f"\n# W6-15 PROTOA results ({time.time() - t0:.0f}s, jobs {a.jobs}, seeds {a.seeds}, n/case/seed {a.n}, warps {a.warps})\n")
+    print(f"run time {time.time() - t0:.0f}s, jobs {a.jobs}", file=sys.stderr)
+    print(f"\n# W6-15 PROTOA results (seeds {a.seeds}, n/case/seed {a.n}, warps {a.warps}, offsets {a.offsets}, geoms {a.geoms}, generators {'libm (W6-15)' if a.libm else 'libm-free'})\n")
     print("Columns per rule: lines / wrong cell / lost / repeated (more consecutive sub-1e-9 crossings than the line has fan events there, +1) / chord error over B=8 eps R / INFO only: chord error over B/sin(alpha_min) / worst chord error (right sequences only). A start_* line fails if ANY candidate start cell fails\n")
     print("| geom | kind | " + " | ".join(rules) + " |")
     print("|---|---|" + "---|" * len(rules))
@@ -278,6 +305,7 @@ def main():
             print(f"- {r_}: {c_[0]} steps; " + " / ".join(f"{x / c_[0]:.2f}" for x in c_[1:]) + f" (totals {c_[1:]})")
     print("\nStarts on the surface (start_*): lines on which EVERY candidate start cell fails (the others fail only from the wrong located cell): "
           + "; ".join(f"{g}/{k}/{r}: {agg[(g, k, r)]['allfail']}" for g in geoms for k in kinds if k.startswith("start") for r in rules if (g, k, r) in agg and agg[(g, k, r)]["allfail"]))
+    print("\nScatter lines a rule's own reference could not judge (second leg), per rule: " + ", ".join(f"{r}: {rskip.get(r, 0)}" for r in rules))
     print(f"\nJudged lines per (geometry, warp, offset, seed): min {min(perseed.values())}, max {max(perseed.values())}, cases x seeds {len(perseed)}")
     print("\nTotals: " + "; ".join(f"{r}: lines {t['lines']}, wrong {t['wrong']}, lost {t['lost']}, repeated {t['repeat']}, chord {t['chord']}, chord(info, conditioned bound) {t['chord2']}" for r, t in tot.items()))
     sk = {}
@@ -289,6 +317,7 @@ def main():
     print("\n## First failing line per (geometry, kind, rule)\n")
     for key in sorted(firsts):
         print(f"- {key}: {json.dumps(firsts[key], default=str)}")
+    print(f"\nlines sha256 {LH.hexdigest()}")
     if a.out:
         with open(a.out, "w") as fh:
             json.dump(dict(agg={"|".join(map(str, k)): v for k, v in agg.items()}, cases={"|".join(map(str, k)): v for k, v in cases.items()},

@@ -292,9 +292,9 @@ def inside_v2(M, line, c):
     return net == 1
 
 
-def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False):
+def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False, force=False):
     c, d = st.cell, st.dir
-    if allc and not M.any_nonplanar:  # a mesh with only planar faces never runs the rule: today's tracker, bit for bit
+    if allc and not M.any_nonplanar and not force:  # a mesh with only planar faces never runs the rule: today's tracker, bit for bit
         return today.step_today(M, st, max_dist)
     if not allc and not M.nonplanar_cell[c]:
         return planar_cell_step(M, st, max_dist, mode)
@@ -306,6 +306,7 @@ def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False):
         st.fs, st.etri = None, None
     else:
         line = line_of(st, st.fo, st.fdir)
+    line.sos = bnd
     if bnd:
         dec = decide_b(M, st, line, c, fresh)
     elif mode == 3:
@@ -460,4 +461,6 @@ RULES = {
     "flight2": lambda M, st, md: step_flight(M, st, md, 2, True),
     "flight2x_w615": lambda M, st, md: step_flight(M, st, md, 2, True, True),  # the rule of W6-15, no boundary case
     "flight2x": lambda M, st, md: step_flight(M, st, md, 2, True, True, True),
+    # not a rule of the proposal: flight2x run on an all-planar mesh too (the warp-0 control of the RULE; the tracker would not)
+    "flight2x_forced": lambda M, st, md: step_flight(M, st, md, 2, True, True, True, True),
 }

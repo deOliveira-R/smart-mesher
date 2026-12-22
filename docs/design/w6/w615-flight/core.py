@@ -65,6 +65,7 @@ class Line:
         self.un = norm3(self.uf)
         self.dd = self.dex[0] * self.dex[0] + self.dex[1] * self.dex[1] + self.dex[2] * self.dex[2]
         self.cache = {}
+        self.sos = False  # W6-16: order a triangle the line lies IN by its perturbed crossing (flight2x)
 
 
 def es(line, ia, pa, ib, pb, perturb=True):
@@ -228,6 +229,8 @@ class Mesh:
         nd = t.n[0] * line.dex[0] + t.n[1] * line.dex[1] + t.n[2] * line.dex[2]
         of = line.of
         if nd == 0:
+            if line.sos and t.n[0] * (t.A[0] - of[0]) + t.n[1] * (t.A[1] - of[1]) + t.n[2] * (t.A[2] - of[2]) == 0:
+                return self.tri_s_eps(line, f, j)
             c = tuple((t.A[i] + t.B[i] + t.C[i]) / 3 for i in range(3))
             return ((c[0] - of[0]) * line.dex[0] + (c[1] - of[1]) * line.dex[1] + (c[2] - of[2]) * line.dex[2]) / line.dd
         return (t.n[0] * (t.A[0] - of[0]) + t.n[1] * (t.A[1] - of[1]) + t.n[2] * (t.A[2] - of[2])) / nd

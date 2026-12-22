@@ -16,11 +16,10 @@ for f in M.faces:
     if f.right == NONE: continue
     ap, nrm = f.apex, f.nrm
     u = unit3(cross3(nrm, (0.0, 0.0, 1.0))); v = cross3(nrm, u)
-    for k in range(24):
-        th = math.pi * k / 24
+    for ct, st_ in A.AUDIT:  # no libm (angles.py)
         for eps in (0.0, 1e-9, 1e-3):
             for off in (0.0, 1e-13, 1e-9, 1e-7, 1e-5, 1e-3):
-                d = unit3(add3(add3(mul3(u, math.cos(th)), mul3(v, math.sin(th))), mul3(nrm, eps)))
+                d = unit3(add3(add3(mul3(u, ct), mul3(v, st_)), mul3(nrm, eps)))
                 side = unit3(cross3(d, nrm))
                 base = add3(add3(ap, mul3(side, off * 0.6)), mul3(nrm, off * 0.8))
                 cl = A.clip_box(base, d, (-1, -1, 0), (1, 1, 1))

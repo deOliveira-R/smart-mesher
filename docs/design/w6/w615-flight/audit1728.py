@@ -9,6 +9,7 @@ from geoms import build
 import today, run
 from reference import locate_exact
 import multiprocessing as mp
+from angles import AUDIT
 
 def clip_box(o, d, lo, hi):
     t0, t1 = -math.inf, math.inf
@@ -32,11 +33,10 @@ def one(args):
         ap, nrm = f.apex, f.nrm
         u = unit3(cross3(nrm, (0.0, 0.0, 1.0)))
         v = cross3(nrm, u)
-        for k in range(24):
-            th = math.pi * k / 24
+        for ct, st_ in AUDIT:  # cos and sin of pi k / 24, as bits (angles.py): no libm
             for eps in (0.0, 1e-9, 1e-3):
                 for off in (0.0, 1e-13, 1e-9, 1e-7, 1e-5, 1e-3):
-                    d = unit3(add3(add3(mul3(u, math.cos(th)), mul3(v, math.sin(th))), mul3(nrm, eps)))
+                    d = unit3(add3(add3(mul3(u, ct), mul3(v, st_)), mul3(nrm, eps)))
                     side = unit3(cross3(d, nrm))
                     base = add3(add3(ap, mul3(side, off * 0.6)), mul3(nrm, off * 0.8))
                     cl = clip_box(base, d, (-1, -1, 0), (1, 1, 1))
