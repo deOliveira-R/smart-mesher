@@ -31,8 +31,9 @@ run of `run.sh` on macOS (see section 10).
 ## 1. How to run
 
 ```
-job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-8 --retry --time-cap 60 \
-  --worktree . --name w616-edge-all -- 'bash docs/design/w6/w616-edge/run.sh'
+job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-4 --retry --time-cap 60 \
+  --worktree . --name w616-edge-final -- 'bash docs/design/w6/w616-edge/run.sh'
+job fetch 20261222-023021-w616-edge-final <dir>      # the queued job; its harness is that of commit 4aa8e141
 ```
 
 Files: `edge.rs` (the line generator of `w615_g_family_control_ordinary_tets` copied without change, counts, ladder,
@@ -155,7 +156,8 @@ Counterfactuals on the failing lines of the control:
 
 flight2x on the random near starts (section 5a), all starts on a point: of the lost lines 26 of 184 (jitter 0) and 45
 of 272 stay lost; of the sum-off lines 16 of 187 and 1 of 54 are lost; the rest are correct; a sample of 9,305 right
-lines stays right. (A first version of this counterfactual silently ran today's step, because `step_flight` falls back
+near starts stays right. The every-10th sample of the control holds only hull starts (every tenth index is a "line"
+case): point starts of the control that are right today were NOT sampled under flight2x. (A first version of this counterfactual silently ran today's step, because `step_flight` falls back
 to it on a mesh with no non-planar face; the replay now fails if it falls back.)
 
 **Not the rebuild.** Moving the start of the failing lines by one ulp in each coordinate keeps the fate in 7,813 of
@@ -193,7 +195,8 @@ away, and none fails.
 
 ### 5a. Starts near a face, edge or vertex (`w616_near_starts`, 20,000 random lines per stratum)
 
-Lost / sum off, jitter 0 then 0.1. `delta` is the distance of the start from the feature.
+`classify.py` sees the first 2,000 lines of each stratum (the dump), so the 697 failing near starts that are
+classified and replayed are that tenth, not all the failures of this table. Lost / sum off, jitter 0 then 0.1. `delta` is the distance of the start from the feature.
 
 | stratum | 1e-12 | 1e-9 | 1e-7 | 1e-6 | 1e-5 |
 |---|---|---|---|---|---|
@@ -208,8 +211,8 @@ Wrong-cell booking with a right total is far more common than a failure: about a
 a half to three quarters of the near-edge and near-vertex starts at 1e-9 to 1e-6 (rows `W616|near start|`).
 
 So a real calculation meets this when a source point, or any point handed to `locate`/`init_state`, lies within `tol`
-of a face, edge or vertex: points on lattice planes, symmetry points, sources on surfaces. A collision site does not
-call `locate` again; the state keeps its cell.
+of a face, edge or vertex: points on lattice planes, symmetry points, sources on surfaces. By the reading of the
+code a collision does not call `locate` again (the state keeps its cell); that was not measured.
 
 ### 5b. Lines in flight (`w616_flight`) and generic rays (`w616_generic`)
 
@@ -280,6 +283,10 @@ rule itself did not change.
 cache keys cannot move (nothing built changes). A pinned RESULT can move only if it traces or locates from a point
 within `tol` of a face; which rows do is not known, it needs the change to be run.
 
+**Reach.** `locate_inner` is also called in flight: by `step`'s nudge recovery and by `graze_hop`, with the current
+cell as hint. So the same choice can be made mid-flight under the default recovery policy (592 and 518 nudges on the
+control, section 2); those calls were not traced, and the hint branch is not covered by the rule as tried.
+
 **Limits of the proposal.** Only measured on tetrahedra, only in Python (float, same operation order), only for the
 `hint`-less start. Not measured and to be decided with the change: the hint branch of `locate_mesh` (it returns on the
 first `In` and follows `Out`, never `On`), `generic_probe` (non-convex cells and facet inputs, which has the same
@@ -310,10 +317,13 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 - The corpus decks; other cell shapes; `World`; facet inputs; starts given with a `hint`; starts without direction.
 - Lines in flight that run within `tol` of a face over a long distance and also start clear of it at less than 1e-4
   rad: a straight line cannot do both in a box of this size.
+- A new direction after a `Limit` step that ends within `tol` of a face, and entry from the complement
+  (`enter_from_outside`): never exercised.
 - `tools/cloud/run.sh crates` does not apply: no crate file is committed.
 
 ## 10. Where the numbers come from
 
 The random draws use `sin` and `cos`, which differ in the last bit between macOS and Linux (`w615-proto-report.md`
 3.1), so a cloud run may move counts of the random strata by a few. The tables above were produced on macOS (release,
-the same harness); the cloud job named at the top is the one-command reproduction, and until it has run no number here has a job id.
+the same harness); the cloud job named at the top is the one-command reproduction, and until it has run no number here has a job id. The whole of `run.sh` was run on the laptop, against the rule that
+heavy checks go to the cloud: the queue did not move for more than two hours (not a failure of the job tool).
