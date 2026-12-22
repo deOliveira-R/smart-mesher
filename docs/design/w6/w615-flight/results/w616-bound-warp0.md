@@ -69,6 +69,8 @@ Chord failures that are only a change of side in the middle of a face the line r
 
 Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): today: 9 (most missing 1.13502e-07), flight2x: 9 (most missing 1.13502e-07), flight2x_forced: 0 (most missing 0)
 
+Of the lines in a surface away from a critical point: END there / ENTER there (a line may do both): today: 0 / 0, flight2x: 0 / 0, flight2x_forced: 650 / 565
+
 ## First failing line per (kind, rule)
 
 - ('audit', 'flight2x'): {'case': 'b/0.0/origin', 'seed': 0, 'kind': 'audit', 'i': 1, 'P0': (-1.0, -0.9999999999998868, 0.50000000000006), 'd': (0.7071067811865476, 0.7071067811865476, 0.0), 'start': 2, 'leg': 0, 'leg_o': (-1.0, -0.9999999999998868, 0.50000000000006), 'leg_d': (0.7071067811865476, 0.7071067811865476, 0.0), 'what': ['wrong'], 'info': None, 'err': 0.0, 'ref': [(1, 1.41421), (0, 1.41421)], 'trk': [(2, 1.41421), (3, 1.41421)]}
@@ -90,4 +92,4 @@ Rays that END with less length in the mesh than the reference (lines that run in
 - ('start_boundary', 'today'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'start_boundary/apex/tan', 'i': 3, 'P0': (99.1, 99.7, 1.2999999999999998), 'd': (-0.0, -0.0, 1.0), 'start': -1, 'leg': 0, 'leg_o': (99.1, 99.7, 1.2999999999999998), 'leg_d': (-0.0, -0.0, 1.0), 'what': ['lost'], 'info': 'lost:Outside', 'err': 0.0, 'ref': 'admissible', 'trk': []}
 
 lines sha256 4dc1404aab4e7b02d8e81b1d912dc9f1084bf4c68459c3230945fc5b364ba294
-results sha256 2dd266e69821d22dfa6f8c572f0a3b74956ee1bd0a2c49341d2c0a5acbf56d3c
+results sha256 9f3272adb3edb86493436faf38dd37492ebf2e9a82d1c71b48a30e4b370db1c5
