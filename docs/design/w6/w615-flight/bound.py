@@ -6,12 +6,19 @@ boundary, up to 4 times), audit (the 1,728 lines of the W6-13 audit) and gate (t
 judged against the reference and not only on "ended". The lines come from `lines.py` (no libm). The judge is the reference
 of `reference.py` (exact rationals, no edge sign, no perturbation, no tolerance); a line that runs INSIDE a fan triangle is
 judged by the ADMISSIBLE cells (the cells on either side of the surface), never skipped. A line fails if ANY candidate
-start cell fails. The output holds no time and no job count, and ends with hashes of the lines and of the results."""
+start cell fails. The output holds no time and no job count, and ends with hashes of the lines and of the results.
+
+Every geometry carries every kind, except: `audit`, `gate` (geometry (b)), contacts from inside (hull not convex: (e), (f))
+and `in_face` on a warped (f) (no planar face there). Every `start_boundary` line is also classed by EXACT geometry: is the
+line in a cell or outside just before and just after its start (`start_class`). `--save F` writes the raw results,
+`--merge F G ...` prints the report of several saved parts as one run would (the parts split by `--geoms`, in order).
+`--quick` (n 3) may show no failure where the full run has many: a quick zero is not a result."""
 import argparse
 import hashlib
 import math
 import multiprocessing as mp
 import os
+import pickle
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +28,7 @@ from reference import reference, merge_thresh, locate_exact, selfcheck, surface_
 import lines as LN
 import today
 import run
+import flight as FL
 
 DELTA = Fr(1, 2 ** 200)
 AROUND = [(sx * a, sy * b, sz * c) for a, b, c in ((3, 5, 7), (7, 3, 5), (5, 7, 3))
@@ -157,8 +165,35 @@ def failed(j):
     return j["lost"] or j["wrong"] or j["chord"] or j["repeat"] or j.get("midend", False)
 
 
-def walk_line(M, spec, rule, cell, B, cache):
-    """One ray from `cell`, mirrored at the boundary if spec['reflect']. Returns (judgement, legs, adm) or 'skip'."""
+def start_class(M, P0, d):
+    """(before, after, events) of a line that starts on the boundary. before / after: 'cell' or 'out' at 2^-30 of the
+    segment behind and ahead of the start (exact `locate_exact`), 'surface' where the point lies in a surface. events: the
+    boundary crossings at parameter 0 exactly, behind and ahead in the rule's perturbed order, E entering, L leaving
+    (a DIAGNOSIS: no count of the judge depends on it)."""
+    ln = Line(P0, d)
+    ln.sos = True
+
+    def at(z):
+        try:
+            return "out" if locate_exact(M, LN._at(ln.of, ln.dex, z)) == NONE else "cell"
+        except ArithmeticError:
+            return "surface"
+
+    zero = [e for e in FL.boundary_events(M, ln) if e.s == 0]
+    word = lambda behind: "".join("L" if e.out else "E" for e in zero if bool(FL.behind_start(M, ln, e)) == behind)
+    return at(-LN.TINY), at(LN.TINY), f"behind {word(True) or '-'}, ahead {word(False) or '-'}"
+
+
+def tri_normal(M, f, p):
+    """Unit normal of the fan triangle of face f nearest to p, on the side of the face normal (the mirror diagnosis)."""
+    t = min(M.faces[f].tris, key=lambda t: norm3(sub3(p, LN.closest_on_triangle(p, *t.pts))))
+    n = unit3(cross3(sub3(t.pts[1], t.pts[0]), sub3(t.pts[2], t.pts[0])))
+    return n if dot3(n, M.faces[f].nrm) > 0 else mul3(n, -1.0)
+
+
+def walk_line(M, spec, rule, cell, B, cache, tri_mirror=False):
+    """One ray from `cell`, mirrored at the boundary if spec['reflect']. Returns (judgement, legs, adm) or 'skip'.
+    tri_mirror (diagnosis only, mirrordiag.py): mirror about the triangle that is hit, not the face's mean plane."""
     st = today.St(cell, spec["P0"], spec["d"])
     step = run.RULES[rule]
     zero_legs, adm = 0, False
@@ -200,7 +235,7 @@ def walk_line(M, spec, rule, cell, B, cache):
             j["info"] = "corner bounce"
             break
         # as step_once: the cell is kept, entered_via = the boundary face, d - 2 (d.n) n with the face plane, not renormalised
-        n = M.faces[f].nrm
+        n = tri_normal(M, f, st.pos) if tri_mirror else M.faces[f].nrm
         st.dir = sub3(st.dir, mul3(n, 2.0 * dot3(st.dir, n)))
         st.cell, st.entry = M.faces[f].left, f
     return j, leg + 1, adm
@@ -223,9 +258,10 @@ def task(a):
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, midin=0, midout=0, missing=0.0,
+    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, midin=0, midout=0, leave=0, missing=0.0,
                    first=None) for r in rules}
     gen_none = 0
+    starts = {}  # (before, after, events) -> {rule: [judged, failing, rays short of length]}
     h = hashlib.sha256()
     for i in range(lo, hi):
         spec = LN.gen_bound(M, case, seed, kind, i)
@@ -234,6 +270,7 @@ def task(a):
             continue
         h.update(repr(([x.hex() for x in spec["P0"]], [x.hex() for x in spec["d"]], spec["starts"])).encode())
         cache = {}
+        cls = start_class(M, spec["P0"], spec["d"]) if kind.startswith("start_boundary") else None
         for rule in rules:
             worst, skip, adm, midend, miss = None, False, False, False, 0.0
             midin = midout = False
@@ -264,6 +301,12 @@ def task(a):
             x["midin"] += midin
             x["midout"] += midout
             x["short"] += miss > 0
+            if cls:
+                y = starts.setdefault(cls, {}).setdefault(rule, [0, 0, 0])
+                y[0] += 1
+                y[1] += failed(j)
+                y[2] += miss > 0
+                x["leave"] += failed(j) and cls[:2] == ("cell", "out")
             x["missing"] = max(x["missing"], miss)
             x["midface"] += bool(j.get("midface"))
             for f in ("lost", "wrong", "chord", "repeat"):
@@ -272,7 +315,31 @@ def task(a):
                 x["first"] = dict(case=case, seed=seed, kind=kind, i=i, P0=spec["P0"], d=spec["d"], start=j["start"],
                                   leg=j["leg"], leg_o=j["o"], leg_d=j["d"], what=[f for f in ("lost", "wrong", "chord", "repeat", "midend") if j.get(f)],
                                   info=j["info"], err=j["err"], ref=j["ref"], trk=j["trk"])
-    return a, acc, gen_none, h.hexdigest()
+    return a, acc, gen_none, h.hexdigest(), starts
+
+
+def class_rows(table, fields, rows, rules, key):
+    """Sum the per-kind counts of `table[(key[0], kind, rule)]` into the classes of CLASSES, and a total row."""
+    out, total = [], {}
+    for name, pre, suf in CLASSES + [("all", "", "")]:
+        cells = []
+        for r in rules:
+            if name == "all":
+                x = total.get(r)
+            else:
+                x = None
+                for k in rows:
+                    if k.startswith(pre) and k.endswith(suf) and (key[0], k, r) in table:
+                        x = x or dict.fromkeys(fields, 0)
+                        t = total.setdefault(r, dict.fromkeys(fields, 0))
+                        for f in fields:
+                            x[f] += table[(key[0], k, r)][f]
+                            t[f] += table[(key[0], k, r)][f]
+            cells.append("-" if not x else f"{x['lines']} / {x['fail']} ({x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / "
+                         f"{x['midend']}); left {x['leave']}")
+        if any(c != "-" for c in cells):
+            out.append(f"| {name} | " + " | ".join(cells) + " |")
+    return out
 
 
 def main():
@@ -286,7 +353,17 @@ def main():
     ap.add_argument("--kinds", default=",".join(LN.BOUND_KINDS))
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--rules", default=",".join(RULES))
+    ap.add_argument("--save", help="write the raw results to this file")
+    ap.add_argument("--merge", nargs="+", help="print the report of saved results instead of running")
     a = ap.parse_args()
+    if a.merge:
+        parts = [pickle.load(open(f, "rb")) for f in a.merge]
+        head = parts[0][0]
+        head["geoms"] = ",".join(p[0]["geoms"] for p in parts)
+        for p in parts[1:]:
+            if {k: v for k, v in p[0].items() if k != "geoms"} != {k: v for k, v in head.items() if k != "geoms"}:
+                sys.exit("parts made with different arguments")
+        return report(head, [r for p in parts for r in p[1]])
     if a.quick:  # sets what the command line did not say
         a.warps = "0.02" if a.warps == ap.get_default("warps") else a.warps
         a.seeds = "1" if a.seeds == ap.get_default("seeds") else a.seeds
@@ -308,7 +385,7 @@ def main():
                         # a contact from inside needs a hull that is not convex: (e), (f), warped. `graze`, `cross`: every mesh
                         if k.split("/")[2] in ("inside", "enter") and (g not in LN.NONCONVEX or w == 0):
                             continue
-                    elif g == "f":  # (f) carries the `touch_hull` lines only
+                    elif k.startswith("in_face") and g == "f" and w != 0:  # a warped (f) has no planar face
                         continue
                     for s in seeds:
                         tasks.append((g, w, o, s, k, 0, a.n, rules))
@@ -319,13 +396,41 @@ def main():
             if n % 200 == 0:
                 print(f"  {n}/{len(tasks)} tasks", file=sys.stderr, flush=True)
     results.sort(key=lambda x: x[0])
+    head = {k: getattr(a, k) for k in ("geoms", "warps", "offsets", "seeds", "n", "kinds", "rules")}
+    if a.save:
+        with open(a.save, "wb") as f:
+            pickle.dump((head, results), f)
+    report(head, results)
+
+
+CLASSES = [("start_boundary, inward", "start_boundary/", "/in"), ("start_boundary, tangent", "start_boundary/", "/tan"),
+           ("start_boundary, tangent + tilt", "start_boundary/", "/tantilt"), ("start_boundary, outward", "start_boundary/", "/out"),
+           ("enter_outside (aim, graze)", "enter_outside/", ""), ("reflect", "reflect/", ""), ("in_face", "in_face/", ""),
+           ("audit", "audit", ""), ("gate", "gate", "")]
+
+
+def report(head, results):
+    geoms = head["geoms"].split(",")
+    kinds, rules = head["kinds"].split(","), tuple(head["rules"].split(","))
+    results.sort(key=lambda x: x[0])
     agg, tot, firsts, none, hulls = {}, {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout")
-    for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
+    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout", "leave")
+    split, stab = {}, {}  # per kind on (a)-(e) and on (f); the start classes
+    for (g, w, o, s, k, lo, hi, _r), acc, gn, h, starts in results:
         hl.update(h.encode())
         none[k] = none.get(k, 0) + gn
+        where = "f" if g == "f" else "a-e"
+        for cls, byrule in starts.items():
+            x = stab.setdefault((where,) + cls, {})
+            for r, v in byrule.items():
+                y = x.setdefault(r, [0, 0, 0])
+                for i in range(3):
+                    y[i] += v[i]
         for r, v in acc.items():
+            x = split.setdefault((where, k, r), dict(dict.fromkeys(fields, 0), missing=0.0))
+            for f in fields:
+                x[f] += v[f]
             for key, table in (((k, r), agg), ((g, r), tot), (("all", r), tot)):
                 x = table.setdefault(key, dict(dict.fromkeys(fields, 0), missing=0.0))
                 for f in fields:
@@ -339,11 +444,13 @@ def main():
                 for f in fields:
                     x[f] += v[f]
                 x["missing"] = max(x["missing"], v["missing"])
+            if v["first"] and part != "touch_hull":
+                first = f"{k} (f)" if g == "f" else k.split("/")[0]
             if v["first"] and (first, r) not in firsts:
                 firsts[(first, r)] = v["first"]
     cell = lambda x: "-" if not x or not (x["lines"] or x["skip"]) else (
         f"{x['lines']} / {x['fail']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['midend']} / {x['skip']} / {x['adm']}")
-    out = [f"# W6-16 BOUND results (geoms {a.geoms}, warps {a.warps}, offsets {a.offsets}, seeds {a.seeds}, n {a.n})", "",
+    out = [f"# W6-16 BOUND results (geoms {head['geoms']}, warps {head['warps']}, offsets {head['offsets']}, seeds {head['seeds']}, n {head['n']})", "",
            "Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong cell / chord (or outside distance) off / "
            "repeated / lines in a surface that END or ENTER away from a critical point / skipped (reference only: a chord within a "
            "factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).", "",
@@ -387,6 +494,38 @@ def main():
                 x = hulls.get((c, how, hull, r))
                 row.append("-" if x is None else f"{x['lines']} / {x['fail']} / {x['attouch']} / {x['short']} ({x['missing']:.4g})")
             out.append(f"| {c}, {how}, {hull} | " + " | ".join(row) + " |")
+    for where in ("a-e", "f"):
+        rows = [k for k in kinds if any((where, k, r) in split for r in rules) and not k.startswith("touch_hull")]
+        if not rows:
+            continue
+        out += ["", f"Geometries {where}, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / "
+                "repeated / ends or enters mid-face); of the failing, `left` = the mesh is just behind the start and the outside just ahead",
+                "", "| class | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
+        out += class_rows(split, fields, rows, rules, (where,))
+    both = {}
+    for (where, k, r), v in split.items():
+        x = both.setdefault((k, r), dict(dict.fromkeys(fields, 0), missing=0.0))
+        for f in fields:
+            x[f] += v[f]
+    rows = [k for k in kinds if not k.startswith("touch_hull") and any((k, r) in both for r in rules)]
+    if rows:
+        out += ["", f"Geometries {head['geoms']}, per class (the same columns)", "", "| class | " + " | ".join(rules) + " |",
+                "|---|" + "---|" * len(rules)]
+        out += class_rows({((), k, r): v for (k, r), v in both.items()}, fields, rows, rules, ((),))
+    if stab:
+        out += ["", "`start_boundary` lines by what is just behind and just ahead of the start (exact geometry; `events` = the "
+                "boundary crossings at parameter 0 in the rule's order, a diagnosis). Each cell: judged / failing / short of length. "
+                "`in` and `out` of the kind name are relative to ONE triangle of the point: at a vertex they do not say what is behind or ahead.",
+                "", "| geometries | behind | ahead | events at 0 | " + " | ".join(rules) + " |", "|---|---|---|---|" + "---|" * len(rules)]
+        sums = {}
+        for key in sorted(stab):
+            out.append("| " + " | ".join(key) + " | " + " | ".join(" / ".join(map(str, stab[key].get(r, [0, 0, 0]))) for r in rules) + " |")
+            for r, v in stab[key].items():
+                y = sums.setdefault(key[:3], {}).setdefault(r, [0, 0, 0])
+                for i in range(3):
+                    y[i] += v[i]
+        for key in sorted(sums):
+            out.append("| " + " | ".join(key) + " | all | " + " | ".join(" / ".join(map(str, sums[key].get(r, [0, 0, 0]))) for r in rules) + " |")
     out += ["", "## First failing line per (kind, rule)", ""]
     for key in sorted(firsts):
         out.append(f"- {key}: {firsts[key]}")
