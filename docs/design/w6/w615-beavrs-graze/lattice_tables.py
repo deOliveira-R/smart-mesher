@@ -57,6 +57,6 @@ for st, names in NAMES.items():
                 what[h][v] += n
         for h, vals in sorted(what.items()):
             print(f"- {h}: " + ", ".join(f"{v} {n}" for v, n in sorted(vals.items(), key=lambda x: -x[1])))
-        for kind in ("lost", "zero", "sum"):
+        for kind in ("lost", "lost in flight", "zero", "sum"):
             hit = next(((k, first[(mesh, st, k, kind)]) for m, s, k in rows if (m, s) == (mesh, st) and (mesh, st, k, kind) in first), None)
             print(f"- first {kind}: " + (f"[{' / '.join(hit[0])}] {hit[1]}" if hit else "none"))

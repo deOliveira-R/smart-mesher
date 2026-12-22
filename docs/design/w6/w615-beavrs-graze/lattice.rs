@@ -590,9 +590,14 @@ mod lattice {
                 let cw = r.last_cell.map_or(0.0, |c| {
                     cx.m.cell_faces(CellIx::new(c)).iter().map(|s| cx.warp[s.face().get()]).fold(0.0, f64::max)
                 });
+                // Lost on arrival (the chord is complete within the sum bound) or short of the far side of the box.
+                let short = (b - a) - r.sum;
+                let arrived = short.abs() <= 256.0 * (r.steps as f64 + 1.0) * EPS * cx.big;
+                let along = if arrived { "at the far side (chord complete within the sum bound)".to_owned() } else { format!("short of it by {}", dec(short.abs())) };
                 let cellw = if r.last_cell.is_none() { "no cell".into() } else if cw == 0.0 { "flat cell".to_owned() } else { dec(cw) };
                 for k in [
                     format!("class|{class}"),
+                    format!("where along the chord|{along}"),
                     format!("cause|{cause}"),
                     format!("cause by class|{cause} / {class}"),
                     format!("warp of the last cell|{cellw}"),
@@ -600,6 +605,11 @@ mod lattice {
                     format!("warp of the nearest warped face within 1e-3|{}", if w > 0.0 { dec(w) } else { "none".into() }),
                 ] {
                     *row.hist.entry(k).or_default() += 1;
+                }
+                if !arrived {
+                    row.first.entry("lost in flight").or_insert_with(|| {
+                        what(format!("{cause} after sum {:.17e} at {p:?} | class {class} | warp of the last cell {cw:.3e}", r.sum))
+                    });
                 }
                 row.first.entry("lost").or_insert_with(|| {
                     what(format!(
@@ -612,6 +622,7 @@ mod lattice {
             if (r.sum - (b - a)).abs() > 256.0 * (r.steps as f64 + 1.0) * EPS * cx.big {
                 row.sum += 1;
                 row.flat_sum += u64::from(flat);
+                *row.hist.entry(format!("size of the chord sum error over the bound|{}", dec((r.sum - (b - a)).abs()))).or_default() += 1;
                 row.first.entry("sum").or_insert_with(|| what(format!("sum {:.17e} error {:.3e}", r.sum, (r.sum - (b - a)).abs())));
             }
         }
