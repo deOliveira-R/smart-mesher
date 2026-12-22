@@ -224,8 +224,8 @@ enters mid-face); a line may be in more than one of the five. A line fails if AN
 | all | 552,673 | 157449 (103192 / 16177 / 38015 / 602 / 75) | 498769 (489374 / 2503 / 1555 / 29 / 10340) | 56605 (0 / 6501 / 17600 / 24 / 32594) |
 
 Not judged, by the reference only: 689 lines (a chord within a factor 2 of 1e-9). 61,850 lines run inside a surface and are
-judged by admissible cells. Lines the generator could not make are counted in the result file (mostly `touch_hull` on
-geometry (e), which has no hull vertex that is not convex, and `enter` contacts).
+judged by admissible cells. Lines the generator could not make are counted in the result file (mostly `apex/graze` on (a) to (d), whose boundary
+faces are planar, so that no such line exists, and `enter` and `inside` contacts on (e)).
 
 ### 4d. Warp 0 (every face planar), full run
 
@@ -468,7 +468,9 @@ stretch on one side: a new rule to design and measure.
 * `touch_hull`: apexes, vertices, and points of ring edges and spokes at 1/4, 1/2, 3/4 where representable. Lines that
   hold two such points, or run along a hull edge, are only met through the other kinds. Point contacts between two cells
   inside the mesh were not made a kind. `cross` is made only as entry from outside (a line leaving at the point ends there
-  rightly) and only with the start outside, not with a start AT the point. Lines that lie in a surface are not made here.
+  rightly) and only with the start outside, not with a start AT the point. Lines that lie in a surface are not made here. Each
+  `touch_hull` line is started from the one cell that exactly holds its start (for `graze` and `cross`: the outside), not
+  from the cells within `tol` of it.
 * Reflection with the mean plane normal of the face, as the tracker; periodic (`Wrap`) faces, albedo and white boundaries,
   segment replay (`segments.rs`), `C_BVH` cells, instanced worlds (`world.rs`), `smrt_set_state` with a foreign struct:
   not modelled. `mirror0.py` measures the mirror for `flight2x` only.
