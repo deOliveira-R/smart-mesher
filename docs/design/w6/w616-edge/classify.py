@@ -611,7 +611,9 @@ def main(paths):
                 seen_kinds.add(key)
                 ln = LINES[r["i"]]
                 print(f"W616|{tag}|first failing|{r['kind']}|{r['fate']}|line {r['i']}|p0 {ln['p0']}|d {ln['d']}|sum - length {ln['err']}")
-        for group, sel in (("right", lambda r: r["fate"] == "Ok" and "flight on a right line" in r),
+        # "right": every line with a right total and no far cell on the FULL_FLIGHT dumps (those with a large W reach the
+        # end of `judge` and have their chords too); elsewhere the every-10th sample
+        for group, sel in (("right", lambda r: r["fate"] == "Ok" and not r["wrong"] and (FULL_FLIGHT or "flight on a right line" in r)),
                            ("far cell", lambda r: r["fate"] == "Ok" and r["wrong"]),
                            ("sum off", lambda r: r["fate"] == "SumOff"), ("lost", lambda r: r["fate"] == "Lost")):
             rows = [r for r in res if "chords" in r and sel(r)]
