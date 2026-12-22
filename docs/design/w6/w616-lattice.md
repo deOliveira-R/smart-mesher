@@ -106,7 +106,8 @@ Sets a, b, d are the same lines on both meshes; set c takes its points from the 
 Jobs `20261222-013452-w616-latt-survey` (stopped at the first control attempt, which joined every edge and was not a mesh)
 and `20261222-014314-w616-latt-survey2` (command `W616_MODE=survey bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`).
 
-- Mesh: 1,008,957 cells, 91,201 non-planar faces (the W6-15 numbers), all between z = 40.52 and 402.51.
+- Mesh: 1,008,957 cells, 91,201 non-planar faces (the W6-15 numbers). Their **lowest vertices** lie between z = 40.52 and
+  402.51; the cells that hold them reach higher (above the plane z = 402.39, to z = 411.81).
 - 6,611 distinct vertex z, 106 of them with at least 1,000 vertices (104 interior planes). Most warped level: 88.440833.
 - The deck's positions are met by vertex coordinates bit for bit (pin centres, pin boundaries, the grid wall 0.61015):
   an offset-0 line there is exactly on the mesh, not beside it.
@@ -144,6 +145,10 @@ First jobs `20261222-015300-w616-latt-ab` (sets a, b) and `20261222-015308-w616-
 `W616_MODE=run W616_SETS=a,b|c,d bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`; tables by
 `lattice_tables.py <summary.txt>...`. A "ray" below is one trace (each line is traced from both ends).
 
+**Fourth review.** Numbers marked `rev6` are from the review's job `20261222-124458-w616-latt-rev6` (its own sets N1, N2,
+N3, N5 on the same mesh and the straightened one). Those sets are **not** in `lattice.rs`: they do not reproduce from
+`run-lattice.sh`.
+
 ### 4.1 In plain words
 
 A user who runs axis-parallel rays or characteristic tracks on this mesh today loses rays, **and on many rays that are not
@@ -155,18 +160,32 @@ lost the tracker names a cell the ray is not in**. No error is raised for those:
   c 2,289, e 6,547 of 327,128 (2.0%), f 2,912 of 65,328, h 141, i 1,462. The largest at z = 88.44: 272 cm of a
   vertical line (c), 260 cm of a ray from inside (e), 358 cm along a column edge (f). Over all warped planes: 388 cm of a 460 cm
   chord along a column edge, and from inside 370 cm, a first step of 379.3 cm given to one cell (z = 59.69). Characteristic tracks: none
-  found (at the 16 heights of set b, in the 15 warped planes, or at layer mid heights). Plot slice rows: 69, none over 1 cm.
-  On the straightened mesh: none (outside the rows shifted by 1e-6).
-- **A horizontal line lying in the plane z = 40.52** (the lowest warped plane) is lost almost always, wherever it is in x, y:
-  the box laydown of characteristic tracks there loses **46,544 of 46,704 (99.7%)**, at 4, 8, 16 and 32 angles alike, and in
-  set d at offset 0 the plane loses 882 of 884 rays (867 on the first step). Moved off the plane by 1e-12 to 1e-3 cm, set d
-  loses 26 of 7,072 there (0.37%). **On this plane closeness to the plane decides.** On the other 14 warped planes the same
-  laydown loses 0% (z = 364.73) to 0.74% (z = 59.69) (sections 4.3 and 4.11).
-- **Horizontal rows of a plot or a tally** (x- or y-parallel) lose only at a few x, y positions and only in two height bands,
-  and there the rates are large. Rows every 0.1 cm in z, y-parallel in the plane x = 0 through the pin centres: **664 of
+  found (sets b, kp, km: at the 16 heights of set b, in the 15 warped planes, or at layer mid heights). x- and y-parallel plot
+  slice rows (set pr): 69, none over 1 cm. **Tilted** lines in the vertical lattice planes (section 4.13, `rev6`): 234, 5 over
+  1 cm, largest 9.67 cm. On the straightened mesh: none (outside the rows shifted by 1e-6).
+- **A horizontal line lying in the plane z = 40.52** (the lowest warped plane) **and traced from a box face** is lost almost
+  always, wherever it is in x, y: the box laydown of characteristic tracks there loses **46,544 of 46,704 (99.7%)**, at 4, 8,
+  16 and 32 angles alike, and in set d at offset 0 the plane loses 882 of 884 rays (867 on the first step). The review's
+  pixel-centred xy rows (200 and 378 pixels) lose 788 of 792 and 1,496 of 1,504, and its lattice diagonals 156 of 156
+  (`rev6`, N1, N2). Moved off the plane by 1e-12 to 1e-3 cm, set d loses 26 of 7,072 there (0.37%). **On this plane closeness
+  to the plane decides.** On the other 14 warped planes the same laydown loses 0% (z = 364.73) to 0.74% (z = 59.69) (sections
+  4.3 and 4.11).
+- **The same plane from a start inside it loses 47%, not 99.7%.** From 2,000 seeded random points of z = 40.52, each in a
+  random horizontal direction, **943 are lost**: 902 on the first step on a flat face, 41 later on an edge (`rev6`, N5). First
+  failing ray: start (-1.1025648866031692, 0.640540533964967, 40.52), direction (0.9969769150794853, 0.07769833201937411, 0).
+  The straightened mesh loses 0. In the other 14 warped planes the same draw loses 0 to 8 of 2,000. These are random points;
+  starts at vertices, face centres and edge midpoints are set e (sections 4.4 and 4.9, up to 99.8% along +x on this plane).
+- **Horizontal rows of a plot or a tally** (x- or y-parallel) lose only at a few x, y positions and only in two height bands
+  (z 40 to 99, and from 364 to at least 409.7), and there the rates are large. Rows every 0.1 cm in z (up to z = 402.9),
+  y-parallel in the plane x = 0 through the pin centres: **664 of
   1,180 (56%)** for z 40 to 99 and **514 of 778 (66%)** for z 364 to 403; x = +-P lose 11% to 20%, x = +P/2 16% to 17%,
-  y = -P/2 15% to 17%; between z = 99 and 364 every row loses 0 (section 4.12). Pooled figures such as 35 of 630 (set a, y)
-  hide this.
+  y = -P/2 15% to 17%; between z = 99 and 364 every such row loses 0 (section 4.12). Pooled figures such as 35 of 630 (set a,
+  y) hide this. Above 402.9 only set ap sampled a warped cell, at one height: at z = 409.6875 the y-parallel rows lose 2 of 2
+  at x = 0 and 1 of 2 at x = -1.25984 (first ray (0, -1.88976, 409.6875) along +y, first step, warp of the cell 9.0e-6).
+- **Tilted lines lying in the vertical lattice planes** x = c or y = c (oblique rows of a vertical plot slice, r-z tracks
+  through pin centres and pin boundaries) lose too, so this is not a matter of horizontal rows: **3,221 of 87,120** (3.7%), in
+  the plane x = 0 **55%** of the lines centred in z 40 to 99 or 364 to 403; the straightened mesh loses 0 (section 4.13,
+  `rev6`).
 - **Lost rays, by where they run.** The rates depend strongly on the axial plane, and the most warped plane (z = 88.44, the
   one sets e, f, h, i used at first) is **not** the worst: it is the mildest of the 11 heavily warped planes for set e.
   Over those 11 planes (section 4.9): rays starting inside at vertices, face centres and edge midpoints lose **3.3% to 28%**;
@@ -181,7 +200,8 @@ lost the tracker names a cell the ray is not in**. No error is raised for those:
   **9.4e17 cm** (a line along a side face diagonal at z = 383.56; 4.3e16 along a column edge at z = 88.44; the box is 460 cm
   high). In every one of the 1,592 rays of sets a to i (e, f, h, i at z = 88.44) and of the 10,981 of el to il that walked
   more than 1 cm past their reference chord, the excess arrives in ordinary steps (`CellFace` or `RegionBoundary`); the
-  `Lost(RecoveryFailed)` comes on the **next** step, with dist 0.
+  `Lost(RecoveryFailed)` comes on the **next** step, with dist 0. Tilted lines in the vertical lattice planes have such steps
+  too (26.6 cm on a chord of 4.05 cm, section 4.13).
 - **Moving off the lattice helps less than the equal shifts suggested.** A vertical line through a vertex of z = 88.44 moved
   by 1e-3 cm in y alone is still lost in 201 of 8,082 cases (2.5%); moved in a general direction, in none.
 - **Characteristic tracks away from the planes** lose little, and the rate depends on the heights chosen. At the 16 seeded
@@ -329,6 +349,9 @@ lose nothing; these seven are all that lose; z below 40.52 and 99 to 364 lose no
 | y-parallel, P/64 | x = 0.62992 | 3 / 16 | 2 / 12 | 0 / 14 |
 | y-parallel, P/64 | x = 1.25984 | 3 / 16 | 1 / 12 | 0 / 14 |
 | y-parallel, 0.1 | x = 0 | 9 / 16 | 9 / 12 | 2 / 14 |
+
+In the column "z above 402.51" only 2 of the 14 rays of a position meet a warped cell (12 are in the flat part): those at
+z = 409.6875. So there x = 0 loses 2 of 2 and x = -1.25984 1 of 2.
 
 **b** (16 heights, none in a mesh plane). 37, 84, 123, 201 lost at 4, 8, 16, 32 angles per octant (0.019%, 0.021%, 0.015%,
 0.013%). At these heights the polar angle does not matter (98 to 123 lost each; exactly horizontal 110) and all 445 are at
@@ -536,11 +559,16 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 ### 4.7 What a user meets today
 
 - **A plot slice or a row tally in a vertical plane.** A user plotting the x = 0 slice meets the defect at once: with rows
-  every 0.1 cm, y-parallel rows lose 56% between z = 40 and 99 and 66% between 364 and 403 (about half on their first step,
+  every 0.1 cm (up to z = 402.9), y-parallel rows lose 56% between z = 40 and 99 and 66% between 364 and 403, and the loss
+  goes on above (z = 409.6875, set ap) (about half on their first step,
   the others after walking up to 0.01 cm beyond their chord); y-parallel rows at x = +-P and +P/2 and x-parallel rows at y = -P/2
-  lose 11% to 20%, x = -P/2 and y = +P/2 under 1%, y = -P, 0, +P nothing; the grid-wall planes +-0.61015 and everything
-  between z = 99 and 364 lose nothing (section 4.12).
+  lose 11% to 20%, x = -P/2 and y = +P/2 under 1%, y = -P, 0, +P nothing; rows in the grid-wall planes +-0.61015 and all
+  such rows between z = 99 and 364 lose nothing (section 4.12).
   First failing ray: (0, -1.88976, 40.6) along +y, on the first step, at an edge.
+- **An oblique slice, or an r-z tally, in a vertical lattice plane.** Tilted rows meet the same defect: with the line centre in
+  z 40 to 99 or 364 to 403 the plane x = 0 loses 55%, x = +-P, x = +P/2 and y = -P/2 16% to 19%, x = -P/2 1.7%, y = +P/2
+  0.3%, y = -P, 0, +P nothing; between those bands the loss is small but not 0 (section 4.13). Some rays that are not lost
+  carry up to 9.67 cm in a wrong cell, and a lost ray can first hand out an ordinary step far longer than its chord.
 - **Vertical tallies and ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries or grid walls: rays
   abort with `Lost` (offset 0: at pitch P/2 about one vertical ray in three, 16 of 50; at P/64 one in 260), and a few that
   complete put centimetres of track in the wrong cell (7 rays of set a; 1 in 900 of the vertical lines of set c).
@@ -556,11 +584,13 @@ over all rows (`max longest step`, `max longest walk`) and the class histograms.
 - **A source or a collision point inside the mesh** that lies on a vertex, face centre or edge midpoint of a warped plane:
   3.3% to 28% of the rays of set e are lost, depending on the plane (the 11 heavily warped ones), and 0.3% to 6% of those not
   lost have more than 1e-3 of their length in a wrong cell. Exact points like these arise from plots and from tallies
-  placed on the lattice; a random collision site does not land there.
+  placed on the lattice; a random collision site does not land there. A source spread over the plane z = 40.52 itself needs no
+  lattice point: 47% of horizontal rays from random points of that plane are lost (section 4.1).
 - **A method-of-characteristics sweep** with cyclic tracking: what it meets depends on its heights. **If one of them is the
-  plane z = 40.52, practically every track of that height is lost on its first step** (46,544 of 46,704, at 4 to 32 angles).
-  In the other warped planes 0% to 0.74% are lost. **x- and y-parallel rows lying in z = 40.52** (an xy plot or tally row
-  at that height) lose 92 of 92. At heights off the planes the rate is small: 1 trace in 6,700 at the 16 seeded heights of
+  plane z = 40.52, practically every track of that height, started on a box face, is lost on its first step** (46,544 of
+  46,704, at 4 to 32 angles).
+  In the other warped planes 0% to 0.74% are lost. **x- and y-parallel rows lying in z = 40.52**, traced from a box face (an
+  xy plot or tally row at that height), lose 92 of 92. At heights off the planes the rate is small: 1 trace in 6,700 at the 16 seeded heights of
   set b (where they lie: section 4.1), 1 in 1,400 to 2,300 at layer mid heights of z = 40 to 403; these end `Lost` mostly
   at the far boundary instead of reaching it. No wrong cell was found on any of these tracks. A sweep that
   treats `Lost` as an error stops; one that drops the track biases the flux; one that keeps the segments still has no
@@ -721,7 +751,9 @@ wrong cell. First failing ray: (1.88976, -1.715703157894737, 91.29240416666664) 
 
 ### 4.12 Plot slice rows (set pr, job `20261222-120923-w616-latt-fix4`)
 
-x- and y-parallel rows, z = 40 + 0.1 i up to 402.9, both senses. Lost / rays; the straightened mesh loses 0. Zones: z 40 to
+x- and y-parallel rows, z = 40 + 0.1 i up to 402.9, both senses. **This set stops at 402.9 and does not cover 403 to
+411.81**, where warped cells still are: there only set ap sampled them, at z = 409.6875, and lost rays (section 4.4). The top of
+the upper band is therefore not known more closely than "at least 409.7". Set km also stops at 403. Lost / rays; the straightened mesh loses 0. Zones: z 40 to
 99 (1,180 rays a row), z 99 to 364 (5,302), z 364 to 403 (778).
 
 | row | z 40 to 99 | z 99 to 364 | z 364 to 403 |
@@ -741,6 +773,34 @@ In all 2,508 of 101,640; 1,904 on an edge, 604 off all faces; 1,872 on the first
 than 0.01 cm, when they report `Lost`. Rays not lost: 100 chord sums
 over the bound, 69 with a wrong cell (none over 1 cm, 35 over 1e-3 of the chord). First failing ray of the set:
 (-1.25984, 1.88976, 40.9) along -y; of the x = 0 row: (0, -1.88976, 40.6) along +y; both on the first step, at an edge.
+
+### 4.13 Tilted lines in the vertical lattice planes (`rev6`, set N3)
+
+Lines lying in x = c or y = c, c = 0, +-P/2, +-P (+-P/2 = +-0.62992), with sin of the polar angle 0.932954, 0.537707,
+0.166648, up and down, the line centred every 0.5 cm in z from 40 to 402.5, both senses: 87,120 traces. **3,221 are lost
+(3.7%)**; the straightened mesh loses 0. All are `RecoveryFailed`. The zones are by the height of the line's centre, not of the
+point where it is lost: z 40 to 99 1,792 of 14,160, z 364 to 403 1,239 of 9,240, between 190 of 63,720.
+
+The two bands together, 2,340 traces per position:
+
+| position | c = -P | -P/2 | 0 | +P/2 | +P |
+|---|---|---|---|---|---|
+| plane x = c | 442 (19%) | 39 (1.7%) | 1,291 (55%) | 370 (16%) | 435 (19%) |
+| plane y = c | 0 | 447 (19%) | 0 | 7 (0.3%) | 0 |
+
+The plane x = 0 by angle and band (lost / traces):
+
+| sin | 0.932954 | 0.537707 | 0.166648 |
+|---|---|---|---|
+| z 40 to 99 | 262 / 472 | 237 / 472 | 198 / 472 |
+| z 364 to 403 | 205 / 308 | 201 / 308 | 188 / 308 |
+
+- First failing ray at x = 0: (0, -1.88976, 40.27080510941577), direction (0, 0.932954, 0.35999560258980956): 84 steps, 1.37
+  of a chord of 4.05 cm walked.
+- **Wrong cells on rays not lost** (the check of section 1): 234, of them 5 over 1 cm and 127 over 1e-3 of the chord. Largest
+  9.67 cm: start (1.25984, 1.88976, 33.31874099423473), direction (0, -0.166648, 0.986016452244079).
+- **Overlong steps.** Start (1.25984, -1.88976, 39.77080510941577), direction (0, 0.932954, 0.35999560258980956), chord
+  4.05 cm: an ordinary `CellFace` step runs from 2.671 to 29.294 cm, and the ray is then `Lost`.
 
 ## 5. Not covered
 
@@ -762,7 +822,12 @@ over the bound, 69 with a wrong cell (none over 1 cm, 35 over 1e-3 of the chord)
 - One mesh (the prism strategy of the mini 3x3 deck, after `preserve_volume`); not the 17x17 deck, not a tet strategy.
 - Characteristic tracks: one spacing (0.05; 0.2 in set d), starts at the laydown's mid points. Which heights a real code
   would take was not considered; a layer plane such as z = 40.52 is met only by a height placed on it.
-- Plot slices: vertical slices at seven positions only; no xy slice (set d's rows are the nearest), no other pixel pitch.
+- Plot slices: vertical slices at seven positions only; this harness has no xy slice (set d's rows are the nearest) and no
+  other pixel pitch. Rows of set pr stop at z = 402.9 and set km at 403: between there and 411.81 the only sample of a warped
+  cell by horizontal x- or y-parallel rows is set ap's at z = 409.6875.
+- The tilted lines in vertical lattice planes (section 4.13) and the random starts inside the warped planes (section 4.1) are
+  from the review's job `20261222-124458-w616-latt-rev6` only, not ported into `lattice.rs`. Tilted lines in other planes of
+  the mesh (the grid walls) were not run by either.
 - Why z = 40.52 behaves unlike the other warped planes for lines lying in it was not examined.
 - No timing. No second platform (x86 only).
 - The x/y asymmetry of set a and of set g.
@@ -790,6 +855,11 @@ over the bound, 69 with a wrong cell (none over 1 cm, 35 over 1e-3 of the chord)
   rays and chord sums for j and el to il in the table. The report had pooled set d over 104 planes (one plane holds 882 of its
   1,094 offset-0 losses), given the characteristic rate without its heights, and pooled the horizontal rows with rows that
   meet no warped cell.
+
+- After the fourth review (no harness change, no new run; numbers from `rev6`): the z = 40.52 statement now says "traced
+  from a box face", with the 47% of starts inside beside it; the upper height band of the plot rows is no longer ended at 403,
+  which was where set pr stopped; tilted lines in vertical lattice planes added (section 4.13), a losing kind that was in no
+  table.
 
 Nothing was filtered or re-weighted after a run. No tolerance of the tracker moved. No crate file is committed, so
 `run.sh crates` and `downstream` have nothing to check; no pin and no expected row moves.
