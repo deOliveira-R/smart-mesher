@@ -136,7 +136,13 @@ cause (section 5c) at rounding size (`dist <= 1e-12`):
 
 So of the 1,833 (jitter 0) lines earlier reported unclassified, 1,811 are cause 2 and 22 stay unclassified (cause 2
 also takes 14 lines earlier called plain minimum); of the 658 (jitter 0.1), 560 are cause 2 and 98 stay unclassified.
-The 9 "grazing skip" lines of jitter 0 skip a face that is not the exact exit. The 120 unclassified lines have
+The review asked for the 9 "grazing skip" lines of jitter 0 to be named as instances of cause 2. The trace says
+otherwise, so they are NOT counted in it: none has a skipped face that the line leaves through. Line 3253 (step 0,
+cell 294): p0 lies exactly in face 702, the exact `n.d` is -2.7e-18 (the line ENTERS), the float `n.d` is +5.6e-17 and
+the float slack -5.6e-17, so the face is skipped, rightly; the walk takes face 212, the exact exit
+(T = 0.5335936864527374). Over the 9 lines, the 12 skipped faces all belong to this protective case in this sense: p0
+is exactly in the plane (10) or the face is not an exit (the other 2 have p0 off the plane). What goes off on those
+lines is a later choice, at rounding size. The 120 unclassified lines have
 `dist <= 6e-15`; they are not failing lines under the second definition, and they were not traced further.
 
 Every lost, sum-off and far-cell line (second definition) of the control and the near starts is classified
@@ -289,7 +295,12 @@ The distance of a wrong booking from its cell is small (at most `GRAZE_COS` time
 LENGTH booked in the wrong cell is a whole chord. In a tally that means a chord credited to a neighbour across a face
 the line is within 5e-10 (unit box) of.
 
-**Classes** (`classify.py`, every lost, sum-off and far-cell line of the 96,000):
+**Who meets it.** The class needs a direction within 1e-9 rad of a face of a cell on the way: isotropic rays did not
+(0 failures in 8,000,000 on the generic sets). Rays with structured directions can (axis-aligned or lattice
+directions on a mesh whose faces are nearly, not exactly, aligned with them).
+
+**Classes** (`classify.py`, its far-cell threshold is the ABSOLUTE 1e-12, unlike the table above, whose threshold is
+relative to the scale: on K100 the two counts differ; every lost, sum-off and far-cell line of the 96,000):
 
 | mesh | sum off: exit skipped | far cell: exit skipped | far cell: other |
 |---|---|---|---|
@@ -384,13 +395,23 @@ probe, only near faces).
 
 ## 7b. Proposal for the in-flight class (NOT made)
 
+**What the line says today.** Its comment in `walk.rs`: "A face the ray runs along (or the entry face when grazing)
+is never an exit." The proposal narrows "runs along" from `slack <= tol` to `slack <= 0`.
+
 **What.** In `crates/sm-rt/src/walk.rs`, `exit_convex` (both conditions, the minimum and the choice of the face):
 `md <= GRAZE && (f == entry || slack <= tol)` becomes `md <= GRAZE && (f == entry || slack <= 0.0)`. A face the point is
 strictly inside of (slack above 0) and that the direction approaches is a real exit ahead, however slowly it is
 approached; only a point already on or beyond the plane would get a zero-length step from it. `GRAZE_COS` and `tol` are
 not changed and no tolerance is added. `exit_generic` already drops a grazing crossing for the entry face only.
-The `slack <= tol` half dates from the first tracker commit (`0977da37`); no test or comment was found that states what
-it guards, so what it protects beyond the on-plane case is not known.
+The `slack <= tol` half dates from the first tracker commit (`0977da37`); no test was found that states why it
+reaches as far as `tol`. The protective case seen here (section 4) is a line IN a face whose float `n.d` is positive
+by rounding.
+
+**Risk of the narrowed skip.** For a line in a face whose float slack is a tiny POSITIVE number and whose float `n.d`
+is positive by rounding, `slack / n.d` is a ratio of two rounding errors and can be any length; today the face is
+skipped, under the change it would be a candidate exit. No line of the control, the near starts or the graze sets
+failed that way, but none was built to force it. A change must test it (lines in faces with rounded coordinates,
+lattice rays).
 
 **Replica** (`classify.py`, "skip a grazing face if entry, or slack <= 0"), on every dumped line:
 
@@ -422,7 +443,8 @@ from `tests/common`. Five tests, all RED today on their own assertions. Start cl
 the lines through and beside every interior vertex toward each neighbour (jitter 0: 1,376 of 12,600 fail); starts 1e-6
 beside a face moving along it (jitter 0: 110 of 4,000 fail; jitter 0.1 is not reached while jitter 0 fails). In-flight
 class: the reproducer of 5c (sum +1.5e-9, a thin margin above 1e-9, on fixed inputs); 4,000 draws of lines along
-interior faces on K100 (128 of the 3,179 that start in the box fail).
+interior faces on K100 from starts at least 1e-5 from every face plane (93 of the 2,672 traced fail; a first version
+without that filter failed 128 of 3,179, and so mixed in start-class lines).
 
 It does not test the wrong-cell booking with a right total. That would be a new criterion: it is part of the question
 below. On the unit box the in-flight class is almost only that.
@@ -442,7 +464,8 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
   of the boundary of a full mesh, on flat grids, and along EDGES at such tilts. An earlier version of this list said
   that a line cannot run within `tol` of a face and start clear of it at under 1e-4 rad: that was wrong (on a jittered
   mesh it is easy, section 5c), and it is why cause 2 was not looked for.
-- What `exit_convex`'s `slack <= tol` skip is meant to protect; the change of 7b against the crate's tests.
+- What `exit_convex`'s `slack <= tol` skip is meant to protect beyond the in-face case; the change of 7b against the
+  crate's tests and against lines in a face with positive rounded slack.
 - A new direction after a `Limit` step that ends within `tol` of a face, and entry from the complement
   (`enter_from_outside`): never exercised.
 - `tools/cloud/run.sh crates` does not apply: no crate file is committed.

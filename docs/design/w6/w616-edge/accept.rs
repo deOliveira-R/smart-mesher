@@ -240,7 +240,8 @@ fn a_ray_in_flight_along_a_face_is_traced() {
 }
 
 /// Lines through a point of an interior face, 1e-10 and 1e-9 rad out of it, started 15 to 30 units before the point
-/// (the mesh is the jittered grid times 100, where the excess exceeds the absolute bound on many lines).
+/// (the mesh is the jittered grid times 100, where the excess exceeds the absolute bound on many lines). Only starts
+/// at least 1e-5 from every face plane are traced, so that no failure is one of the START class.
 #[test]
 #[ignore = "red gate (W6-16 EDGE): the walk skips the true exit face of a line running along it"]
 fn rays_running_along_an_interior_face_are_traced() {
@@ -258,6 +259,29 @@ fn rays_running_along_an_interior_face_are_traced() {
             [pt(l[0].get()), pt(l[1].get()), pt(l[2].get())]
         })
         .collect();
+    // (outward unit normal, offset) of the four faces of every cell
+    let planes: Vec<[(V3, f64); 4]> = (0..m.cell_count())
+        .map(|c| {
+            let fs = m.cell_faces(CellIx::new(c));
+            let vs: std::collections::BTreeSet<usize> = fs.iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+            std::array::from_fn(|i| {
+                let l = m.face_vertices(fs[i].face());
+                let a = pt(l[0].get());
+                let mut n = unit(cross(sub(pt(l[1].get()), a), sub(pt(l[2].get()), a)));
+                let opposite = vs.iter().copied().find(|v| l.iter().all(|x| x.get() != *v)).expect("fourth corner");
+                if dot(n, sub(pt(opposite), a)) > 0.0 {
+                    n = [-n[0], -n[1], -n[2]];
+                }
+                (n, dot(n, a))
+            })
+        })
+        .collect();
+    let clear = |p: V3| {
+        planes.iter().all(|c| {
+            let slack = c.map(|(n, o)| o - dot(n, p));
+            slack.iter().any(|&x| x < -1e-5) || slack.iter().all(|&x| x > 1e-5)
+        })
+    };
     let mut r = sm_testkit::surf3::SplitMix64(0x0616_A106_0000_0000);
     let mut sc = Scratch::new();
     let (mut n, mut bad) = (0usize, Vec::new());
@@ -271,7 +295,7 @@ fn rays_running_along_an_interior_face_are_traced() {
         let nrm = unit(cross(sub(f[1], f[0]), sub(f[2], f[0])));
         let d = unit(along(perp(nrm, &mut r), nrm, if i % 2 == 0 { 1e-9 } else { 1e-10 }));
         let p0 = along(q, d, -s * (0.15 + 0.15 * 0.5 * (r.unit() + 1.0)));
-        if !(p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s) {
+        if !(p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s && clear(p0)) {
             continue;
         }
         let Some((_, len)) = hull.clip(p0, d) else { continue };
