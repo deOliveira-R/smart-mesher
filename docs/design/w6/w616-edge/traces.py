@@ -1,6 +1,7 @@
 """W6-16 EDGE: two traces quoted in w616-edge.md, on the dumps of edge.rs.
   python3 traces.py skips DUMP_KUHN0.jsonl   every grazing face skipped on the "not the exact exit" lines (section 4)
   python3 traces.py repro DUMP_GRAZE.jsonl   the reproducer of section 5c, step by step, in rationals
+  python3 traces.py starts ROWS.txt DUMP_DIR  the faces of the two start reproducers of section 3 (both jitters)
 """
 import collections
 import sys
@@ -91,5 +92,47 @@ def line4409(M):
             T, entry = T + t, f
 
 
+def starts(rows, dumps):
+    """For every `W616|repro|` sub-mesh: n.d and slack of each face of each of its cells at the start point, with the
+    tracker's face planes (`model.py`) on the SUB-MESH (the table of section 3) and on the full 6x6x4 mesh, whose face
+    rings differ, so that values at rounding size differ too. Corner k is that of the `corners` rows."""
+    import json
+    import re
+    found, corners = [], {}
+    for row in open(rows):
+        m = re.match(r"W616\|repro\|jitter ([0-9.]+)\|([a-z ]+)\|tets \d+\|line (\d+) .*cells of the 6x6x4 mesh \[([0-9, ]+)\]", row)
+        if m:
+            found.append((m.group(1), m.group(2), int(m.group(3)), [int(x) for x in m.group(4).split(",")]))
+        m = re.match(r"W616\|repro\|jitter ([0-9.]+)\|([a-z ]+)\|cell (\d+)\|corners (\[\[.*\]\])\|", row)
+        if m:
+            corners[m.group(1), m.group(2), int(m.group(3))] = [tuple(p) for p in json.loads(m.group(4))]
+    assert len(found) == 4, found
+    full = {}
+    for jitter, cls, line, cells in found:
+        if jitter not in full:
+            M = setup(f"{dumps}/kuhn-{jitter}.jsonl")
+            full[jitter] = (M, {x["i"]: x for x in C.LINES})
+        whole = full[jitter]
+        S = setup(f"{dumps}/repro-{jitter}-{cls.replace(' ', '-')}.jsonl")
+        sub = C.LINES[0]
+        p0, d = tuple(sub["p0"]), tuple(sub["d"])
+        assert (p0, d) == (tuple(whole[1][line]["p0"]), tuple(whole[1][line]["d"]))
+        print(f"jitter {jitter}, {cls}, line {line}: sub-mesh located cell {sub['cell']}, fate {sub['fate']}, sum - length {sub['err']!r}, steps {sub['steps']}")
+        for name, M, ids in (("sub-mesh", S, range(len(cells))), ("full mesh", whole[0], cells)):
+            C.M = M
+            E = Exact(M, p0, d)
+            for k, c in enumerate(ids):
+                iv = E.interval(c)
+                print(f"  {name}: cell {k} (mesh cell {cells[k]}) exact line interval {None if iv is None else [float(x) for x in iv]}")
+                for f in M.cell_faces[c]:
+                    ring = {M.verts[v] for v in M.faces[f].ring}
+                    opp = next(i for i, p in enumerate(corners[jitter, cls, k]) if p not in ring)
+                    md, sl, nd, sl0 = face_at(M, E, c, f, p0)
+                    print(f"    opposite corner {opp} float n.d {md!r} float slack {sl!r} exact n.d {float(nd)!r} exact slack sign {(sl0 > 0) - (sl0 < 0)}")
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "starts":
+        starts(sys.argv[2], sys.argv[3])
+        sys.exit(0)
     {"line4409": line4409, "skips": skips, "repro": repro}[sys.argv[1]](setup(sys.argv[2]))

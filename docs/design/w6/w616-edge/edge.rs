@@ -467,6 +467,10 @@ fn w616_reproducers() {
             let (f, err, steps) = fate_on(&tets, p0, d, &mut sc).expect("kept");
             println!("W616|repro|jitter {jitter}|{class}|tets {n}|line {i} ({})|p0 {p0:?}|d {d:?}|cells of the 6x6x4 mesh {cells:?}", list[i].1.kind);
             println!("W616|repro|jitter {jitter}|{class}|fate {f:?}|sum - length {err:e}|length to the sub-mesh exit {:?}|steps (cell, dist) {steps:?}", length_in_union(&tets, p0, d));
+            // the sub-mesh itself, for the per-face table of `traces.py starts`
+            let sub = tet_mesh(&tets);
+            let one = (class.to_owned(), Case { kind: class.to_owned(), o: p0, d, start: true, span: None });
+            dump(&out_dir().join(format!("repro-{jitter}-{}.jsonl", class.replace(' ', "-"))), &sub, &build_opts(&sub, &opts_w615()), &[one]);
             for (k, t) in tets.iter().enumerate() {
                 let pl = tet_planes(t);
                 println!("W616|repro|jitter {jitter}|{class}|cell {k}|corners {t:?}|start outside by {:e}|line interval {:?}", outside_by(&pl, p0), clip_tet(&pl, p0, d));
@@ -1291,5 +1295,178 @@ fn w616_iso() {
             let edges = all_interior_edges(&f);
             aimed_rows(&f, &client, mesh, "edgeb", &[1e-5], &|t, i| edge_line(&f, &edges, t, i), 3_000, "iso-edge5-k1e4");
         }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Fourth review: generic rays on meshes with SMALL coordinates, starts near a face at LARGE coordinates, and the
+// review's own lines. Meshes, sizes, distances, angles, seeds and the dumped sample were written before the first run of
+// these strata (the review's counts on its own lines had been read by then).
+
+/// The rays of `w616_generic` (same seed and draws) on the jittered grids with small coordinates. Dumped for
+/// `classify.py`: every ray that fails with recovery off or with the default recovery, every far-cell ray whose index is
+/// a multiple of 20, and every ray whose index is a multiple of 1,000.
+#[test]
+fn w616_generic_small() {
+    use rayon::prelude::*;
+    let meshes: [(&str, &str, usize, usize, usize, f64); 6] = [
+        ("K x1e-2", "k1e-2", 6, 6, 4, 1e-2),
+        ("K x1e-3", "k1e-3", 6, 6, 4, 1e-3),
+        ("K x1e-4", "k1e-4", 6, 6, 4, 1e-4),
+        ("R x1e-1", "r1e-1", 30, 30, 30, 1e-1),
+        ("R x3e-2", "r3e-2", 30, 30, 30, 3e-2),
+        ("R x1e-2", "r1e-2", 30, 30, 30, 1e-2),
+    ];
+    for (name, tag, nx, ny, nz, s) in meshes {
+        let f = Field::new(scaled(&crate::w615slanted::kuhn_mesh(nx, ny, nz, 0.1), s), s);
+        let client = client_of(&f);
+        let n = 2_000_000usize;
+        // (index, start, direction, recovery off, far cell, start within 2 tol of a face, default recovery)
+        let res: Vec<(usize, V3, V3, Fate, bool, bool, Fate)> = (0..n)
+            .into_par_iter()
+            .map_init(Scratch::new, |sc, i| {
+                let mut r = sm_testkit::surf3::SplitMix64(0x0616_6E4E_0000_0000u64.wrapping_add((i as u64) << 8));
+                let p = [s * r.unit(), s * r.unit(), s * uni(&mut r)];
+                let d = unit(crate::w615cut::rdir(&mut r));
+                let d = if r.unit() < 0.0 { [-d[0], -d[1], -d[2]] } else { d };
+                let len = f.hull().clip(p, d).map_or(0.0, |x| x.1);
+                let c = fate(&client, p, d, len, sc).0;
+                let x = f.run(p, d, sc, false);
+                let near = (x.0 != Fate::Ok || x.1) && f.start_near_a_face(p, d, sc);
+                (i, p, d, x.0, x.1, near, c)
+            })
+            .filter(|x| x.3 != Fate::Ok || x.6 != Fate::Ok || x.4 || x.0 % 1000 == 0)
+            .collect();
+        let c = |g: &dyn Fn(&(usize, V3, V3, Fate, bool, bool, Fate)) -> bool| res.iter().filter(|x| g(x)).count();
+        // the smallest grid spacing of the unjittered grid, over tol
+        let h = s * (2.0 / nx as f64).min(2.0 / ny as f64).min(1.0 / nz as f64);
+        println!(
+            "W616|generic small|{name}|cells {}|spacing {h:.3e}|spacing over tol {:.0}|rays {n}|lost {}|sum off {}|far cell {}|far cell with a start farther than 2 tol from the faces of its first cell {}|failing with a start farther than 2 tol {}|default recovery: lost {}|sum off {}",
+            f.m.cell_count(),
+            h / f.t.info().tol.linear,
+            c(&|x| x.3 == Fate::Lost),
+            c(&|x| x.3 == Fate::SumOff),
+            c(&|x| x.4),
+            c(&|x| x.4 && !x.5),
+            c(&|x| x.3 != Fate::Ok && !x.5),
+            c(&|x| x.6 == Fate::Lost),
+            c(&|x| x.6 == Fate::SumOff),
+        );
+        let dumped: Vec<(String, Case)> = res
+            .iter()
+            .filter(|x| x.3 != Fate::Ok || x.6 != Fate::Ok || (x.4 && x.0 % 20 == 0) || x.0 % 1000 == 0)
+            .map(|x| (name.to_owned(), Case { kind: name.to_owned(), o: x.1, d: x.2, start: true, span: None }))
+            .collect();
+        dump_in(&out_dir().join(format!("gen-{tag}.jsonl")), &f.m, &f.t, &dumped, s, [0.0; 3]);
+    }
+}
+
+/// Starts beside an interior face (the construction of `w616_near_starts`) on K and on a grid with jitter 1e-9, with
+/// coordinates times 1, 100, 1e3, 1e4. The distance is absolute. All lines are dumped.
+#[test]
+fn w616_near_scaled() {
+    use rayon::prelude::*;
+    for (grid, jitter, seed) in [("K", 0.1, 1u64), ("N", 1e-9, 2)] {
+        for (s, tag) in [(1.0, "x1"), (100.0, "x100"), (1e3, "x1e3"), (1e4, "x1e4")] {
+            let f = Field::new(scaled(&crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), s), s);
+            let client = client_of(&f);
+            let faces = interior_faces(&f);
+            let mut dumped: Vec<(String, Case)> = Vec::new();
+            let mut row = 0u64;
+            for delta in [1e-9, 1e-7, 9e-7, 1e-5] {
+                for ang in [0.0, 1e-9, 1e-6, 1e-3] {
+                    row += 1;
+                    let res: Vec<(V3, V3, (Fate, bool, f64), Fate)> = (0..1_000usize)
+                        .into_par_iter()
+                        .map_init(Scratch::new, |sc, i| {
+                            let mut r = sm_testkit::surf3::SplitMix64(0x0616_5CA1_0000_0000u64.wrapping_add((seed << 56) + (row << 40) + ((i as u64) << 8)));
+                            let t = faces[(uni(&mut r) * faces.len() as f64) as usize % faces.len()];
+                            let (mut a, mut b) = (uni(&mut r), uni(&mut r));
+                            if a + b > 1.0 {
+                                (a, b) = (1.0 - a, 1.0 - b);
+                            }
+                            let q = add(add(t[0], sub(t[1], t[0]), a), sub(t[2], t[0]), b);
+                            let nrm = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+                            let side = if r.unit() < 0.0 { -1.0 } else { 1.0 };
+                            let tilt = if r.unit() < 0.0 { -ang } else { ang };
+                            let d = unit(add(crate::w615cut::perp(nrm, &mut r), nrm, tilt));
+                            let p = add(q, nrm, side * delta);
+                            let len = f.hull().clip(p, d).map_or(0.0, |x| x.1);
+                            let c = fate(&client, p, d, len, sc).0;
+                            (p, d, f.run(p, d, sc, false), c)
+                        })
+                        .collect();
+                    let label = format!("near face delta {delta:e} angle {ang:e}");
+                    for (p, d, _, _) in &res {
+                        dumped.push((label.clone(), Case { kind: label.clone(), o: *p, d: *d, start: true, span: None }));
+                    }
+                    let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+                    let cl = res.iter().filter(|x| x.3 == Fate::Lost).count();
+                    let co = res.iter().filter(|x| x.3 == Fate::SumOff).count();
+                    println!("W616|near scaled|{grid} {tag}|{label}|lines {}|lost {}|sum off {}|far cell {}|default recovery: lost {cl}|sum off {co}", t[0], t[1], t[2], t[3]);
+                }
+            }
+            dump_in(&out_dir().join(format!("nearx-{grid}-{tag}.jsonl")), &f.m, &f.t, &dumped, s, [0.0; 3]);
+        }
+    }
+}
+
+/// The fourth review's near-face lines (its generator, copied: seed, order of the draws, angle and side by the index) on
+/// its two meshes, and its two example rays.
+#[test]
+fn w616_review4() {
+    use rayon::prelude::*;
+    for (tag, jitter) in [("K-x1e4", 0.1), ("N-x1e4", 1e-9)] {
+        let s = 1e4;
+        let f = Field::new(scaled(&crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), s), s);
+        let client = client_of(&f);
+        let faces = interior_faces(&f);
+        let mut dumped: Vec<(String, Case)> = Vec::new();
+        for par in [1e-9, 1e-7, 9e-7] {
+            let res: Vec<(V3, V3, (Fate, bool, f64), Fate)> = (0..2_000usize)
+                .into_par_iter()
+                .map_init(Scratch::new, |sc, i| {
+                    let mut r = sm_testkit::surf3::SplitMix64(0x4444_0000_0000_0000u64.wrapping_add(3u64 << 40).wrapping_add((i as u64) << 12));
+                    // the review's generator draws these three before the face, whatever the kind
+                    let _ = crate::w615cut::rdir(&mut r);
+                    let _ = r.unit();
+                    let _ = [s * r.unit(), s * r.unit(), s * uni(&mut r)];
+                    let t = faces[(uni(&mut r) * faces.len() as f64) as usize % faces.len()];
+                    let (mut a, mut b) = (uni(&mut r), uni(&mut r));
+                    if a + b > 1.0 {
+                        (a, b) = (1.0 - a, 1.0 - b);
+                    }
+                    let q = add(add(t[0], sub(t[1], t[0]), a), sub(t[2], t[0]), b);
+                    let nrm = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+                    let ang = [0.0, 1e-9, 1e-6, 1e-3][i % 4];
+                    let p = add(q, nrm, if i % 8 < 4 { par } else { -par });
+                    let d = unit(add(crate::w615cut::perp(nrm, &mut r), nrm, ang));
+                    let len = f.hull().clip(p, d).map_or(0.0, |x| x.1);
+                    let c = fate(&client, p, d, len, sc).0;
+                    (p, d, f.run(p, d, sc, false), c)
+                })
+                .collect();
+            let label = format!("review4 near face {par:e}");
+            for (p, d, _, _) in &res {
+                dumped.push((label.clone(), Case { kind: label.clone(), o: *p, d: *d, start: true, span: None }));
+            }
+            let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+            let cl = res.iter().filter(|x| x.3 == Fate::Lost).count();
+            let co = res.iter().filter(|x| x.3 == Fate::SumOff).count();
+            println!("W616|review4|{tag}|{label}|lines {}|lost {}|sum off {}|far cell {}|default recovery: lost {cl}|sum off {co}", t[0], t[1], t[2], t[3]);
+        }
+        dump_in(&out_dir().join(format!("own4-{tag}.jsonl")), &f.m, &f.t, &dumped, s, [0.0; 3]);
+    }
+    let examples: [(&str, (usize, usize, usize), f64, V3, V3); 2] = [
+        ("R x1e-2 lost", (30, 30, 30), 1e-2, [0.00603361440584318, 0.007307116450356719, 0.003259771264235335], [0.5258589843128034, 0.8505065571861897, 0.010532084352179671]),
+        ("K x1e-3 sum off", (6, 6, 4), 1e-3, [0.0007862161466530918, -0.0006756203746121814, 0.000993848308797597], [0.3752103195169437, 0.7489516213406944, 0.5461581135707299]),
+    ];
+    for (name, n, s, p, d) in examples {
+        let f = Field::new(scaled(&crate::w615slanted::kuhn_mesh(n.0, n.1, n.2, 0.1), s), s);
+        let mut sc = Scratch::new();
+        let len = f.hull().clip(p, d).map_or(0.0, |x| x.1);
+        let (ft, err, _) = fate(&f.t, p, d, len, &mut sc);
+        let (fc, errc, _) = fate(&client_of(&f), p, d, len, &mut sc);
+        println!("W616|review4 example|{name}|fate {ft:?}|sum - length {err:e}|length {len:e}|default recovery {fc:?} {errc:e}");
     }
 }

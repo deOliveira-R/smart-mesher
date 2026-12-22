@@ -637,7 +637,9 @@ def main(paths):
             f = sum(1 for r in res if r[name][0] == "ok" and r[name][1] > FAR)
             worse = sum(1 for r in res if r["fate"] == "Ok" and r[name][0] != "ok")
             mx = max((r[name][1] for r in res if r[name][0] == "ok"), default=0.0)
-            print(f"W616|{tag}|{name}|all lines {dict(sorted(o.items()))}|of the ok, far cell {f} (max dist {mx:.3e})|lines ok today and not ok under the rule {worse}")
+            # added after the fourth review: how many of those had no far cell either
+            clean = sum(1 for r in res if r["fate"] == "Ok" and not r["wrong"] and r[name][0] != "ok")
+            print(f"W616|{tag}|{name}|all lines {dict(sorted(o.items()))}|of the ok, far cell {f} (max dist {mx:.3e})|lines ok today and not ok under the rule {worse}|of them with no far cell today {clean}")
         for group, sel in (("lost", lambda r: r["fate"] == "Lost"), ("sum off", lambda r: r["fate"] == "SumOff"),
                            ("right total, far cell", lambda r: r["fate"] == "Ok" and r["wrong"]),
                            ("first definition (right total, W > 1e-9)", lambda r: r["fate"] == "Ok" and r["W"] > WTOL)):
