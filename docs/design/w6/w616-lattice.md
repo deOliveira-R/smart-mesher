@@ -216,7 +216,7 @@ They are small, and they are over the bound.
 walked more than twice their chord, all `RecoveryFailed`. The first one: start (-0.5392312496786071, -0.26743406081258825,
 460), -z, 10 steps, 2,564 cm walked of 460, the longest single step 2,515 cm, position reached z = -2,104, off all faces.
 Others: up to 4,097 cm in one step (start (0.6012441395342385, 0.03259851003104746, 460), -z) and, going up, 1,280 and
-2,560 cm. No ray that was NOT lost walked more than its chord by more than 1e-7 cm.
+2,560 cm. No ray that was not lost differs from its chord by 1e-6 cm or more.
 
 ### 4.6 First failing ray of each kind (mesh as it is)
 
