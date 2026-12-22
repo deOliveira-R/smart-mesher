@@ -598,6 +598,9 @@ mod lattice {
                 for k in [
                     format!("class|{class}"),
                     format!("where along the chord|{along}"),
+                    format!("first step|{}", if r.steps <= 1 && r.sum == 0.0 { "lost on the first step, nothing walked" } else { "later" }),
+                    format!("signed difference|{}", if arrived { "within the sum bound" } else if short > 0.0 { "walked less than the chord" } else { "walked more than the chord" }),
+                    format!("cause by difference|{cause} / {along}"),
                     format!("cause|{cause}"),
                     format!("cause by class|{cause} / {class}"),
                     format!("warp of the last cell|{cellw}"),
