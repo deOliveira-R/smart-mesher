@@ -1,13 +1,13 @@
 # W6-16 EDGE: why today's tracker loses lines near edges of ordinary tetrahedral meshes (ruling F29 item 2)
 
-Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
+Status: measurement. Cloud job: `20261222-015201-w616-edge-all4` (`run.sh`). No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
 (Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`.
 
 | stage | content | state |
 |---|---|---|
 | 1 | counts reproduced, every failing line classified, reproducers, a start rule tried in a replica | done |
 | 2 | strata of starts and of lines in flight, the red acceptance tests, cloud runner | done (code) |
-| 3 | cloud run: generic rays and flight strata, job id | open |
+| 3 | generic rays and flight strata (10,000,000 lines) | done locally; cloud job queued |
 
 ## Verdict
 
@@ -16,7 +16,7 @@ Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f32
    then starts from a cell that is not the line's: it is lost, or ends with a wrong length, or ends with the right
    length after booking a chord in the wrong cell. All 484 + 838 (jitter 0) and 512 + 120 (jitter 0.1) failing lines
    of `w615-cut.md` are of this kind, and so are the failures of 120,000 independent near-start lines.
-2. **No failing line was found that goes wrong in flight** (strata of section 5; the cloud numbers are pending).
+2. **No line was found that goes wrong in flight**: 0 of 2,000,000 aimed and 0 of 8,000,000 generic rays.
 3. **The flight-line rule does not cure it.** As ruled (F29 item 3) it does not run on an all-planar mesh. Forced on
    in every cell, from the cell `locate` returned, it fails the same lines. Keeping the original line fails them too.
 4. A change of the choice in `locate` (section 7), tried in a Python replica and NOT in the crate, removes all
@@ -165,7 +165,26 @@ call `locate` again; the state keeps its cell.
 
 ### 5b. Lines in flight (`w616_flight`) and generic rays (`w616_generic`)
 
-PENDING the cloud run.
+**Aimed lines in flight.** Lines that START at least 1e-5 (10 `tol`) from every face and edge and then pass at a
+distance r from a feature, r in {0, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6}: through an interior
+edge (random direction, and at angles 1e-2 and 1e-4 to the edge), an interior vertex, or nearly along a face (angle
+1e-4). 100 strata of 20,000 lines on the two 6x6x4 grids: **2,000,000 lines, 0 lost, 0 sums off, 0 far cells.** The
+only draw that is rejected (start too near a feature or outside the box) is decided before the tracker runs.
+
+**Generic rays** (start uniform in the box, direction uniform), 2,000,000 per mesh. R is 30x30x30 Kuhn, jitter 0.1,
+162,000 tetrahedra (taken for the size of a real model), R100 the same with coordinates times 100.
+
+| mesh | lost | sum off | far cell | far cell, start farther than 2 tol from its cell's faces | rays by closest edge approach (bins of two decades from 1e-12) |
+|---|---|---|---|---|---|
+| K0 (6x6x4, flat grid) | 0 | 0 | 28 | 0 | 6 below 1e-8, 254 in 1e-8..1e-6, 27,620 in 1e-6..1e-4 |
+| K (6x6x4) | 0 | 0 | 26 | 0 | 4, 289, 27,510 |
+| R | 0 | 0 | 163 | 0 | 1 below 1e-10, 77 in 1e-10..1e-8, 7,625 in 1e-8..1e-6, 582,752 in 1e-6..1e-4 |
+| R100 | 0 | 0 | 1 | 0 | the same as R, relative to the scale |
+
+So the loss rate of rays in flight measured here is 0 of 10,000,000, and every far cell of a generic ray belongs to a
+start within `tol` of a face. About 1 generic start in 12,000 on R (163 of 2,000,000) books a chord in the wrong cell;
+`tol` is absolute, so the rate falls with the size of the cells in model units (R100: 1 in 2,000,000) and grows as the
+mesh is refined.
 
 ## 6. Would the flight-line rule cure each class
 

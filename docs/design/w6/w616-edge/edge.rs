@@ -486,6 +486,13 @@ impl Field {
         Convex::boxed([-s, -s, 0.0], [s, s, s])
     }
 
+    /// Whether `p` lies within `2 tol` of a face plane of the cell the tracker locates it in.
+    fn start_near_a_face(&self, p: V3, d: V3, sc: &mut Scratch) -> bool {
+        let st = self.t.init_state(sm_core::Point3::new(p[0], p[1], p[2]), sm_core::Vector3::new(d[0], d[1], d[2]), None, sc);
+        let tol = self.t.info().tol.linear;
+        st.ok().is_none_or(|s| s.cell.is_none() || self.planes[s.cell.get()].iter().any(|&(n, o)| (o - dot(n, p)).abs() <= 2.0 * tol))
+    }
+
     /// `(fate, books a far cell, closest approach to an edge of a traversed cell)`.
     fn run(&self, p0: V3, d: V3, sc: &mut Scratch, edges: bool) -> (Fate, bool, f64) {
         let len = self.hull().clip(p0, d).map_or(0.0, |x| x.1);
@@ -553,13 +560,18 @@ fn w616_generic() {
                 let d = unit(crate::w615cut::rdir(&mut r));
                 // `rdir` covers z >= 0; the sign flip makes it the whole sphere
                 let d = if r.unit() < 0.0 { [-d[0], -d[1], -d[2]] } else { d };
-                f.run(p, d, sc, true)
+                let r = f.run(p, d, sc, true);
+                // far cells are booked by starts within `tol` or by a walk in flight: count the second apart
+                let flight_far = r.1 && !f.start_near_a_face(p, d, sc);
+                (r, flight_far)
             })
             .fold(
                 || ([0usize; 4], [0usize; 9]),
-                |(a, mut h), r| {
+                |(a, mut h), (r, ff)| {
                     h[decade_bin(r.2 / s)] += 1;
-                    (add4(a, r), h)
+                    let mut a = add4(a, r);
+                    a[0] += if ff { 1 << 32 } else { 0 };
+                    (a, h)
                 },
             )
             .reduce(
@@ -577,12 +589,13 @@ fn w616_generic() {
                 },
             );
         println!(
-            "W616|generic|{name}|cells {}|rays {}|lost {}|sum off {}|far cell {}|closest edge approach / scale, bins <1e-14,<1e-12,...,<1,>=1 {hist:?}",
+            "W616|generic|{name}|cells {}|rays {}|lost {}|sum off {}|far cell {}|far cell with a start farther than 2 tol from the faces of its first cell {}|closest edge approach / scale, bins <1e-14,<1e-12,...,<1,>=1 {hist:?}",
             f.m.cell_count(),
-            tot[0],
+            tot[0] & 0xffff_ffff,
             tot[1],
             tot[2],
-            tot[3]
+            tot[3],
+            tot[0] >> 32
         );
     }
 }
