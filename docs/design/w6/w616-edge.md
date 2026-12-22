@@ -2,7 +2,8 @@
 
 Status: measurement. No file of `crates/` is changed or committed. Base `a6d8f322`. Public, constructed meshes only
 (Kuhn splits of a box, as in `w615-cut.md`). Harness: `docs/design/w6/w616-edge/`. Cloud job:
-`20261222-023021-w616-edge-final` (`run.sh`); the numbers below were produced on macOS with the same code (see section 10).
+`20261222-023021-w616-edge-final` (`run.sh`), QUEUED, NOT RUN when this was written: the numbers below are from one local
+run of `run.sh` on macOS (see section 10).
 
 | stage | content | state |
 |---|---|---|
@@ -244,11 +245,10 @@ mesh is refined.
   crossing.
 - **Forced on in every cell: partly, through its START rule**, not through the kept line. `decide_v2` reads the exact
   events behind the start and relocates when the located cell has none: all point starts of the control are cured,
-  of the random near starts most (88 of 697 failing lines stay lost). Hull starts hit its known gap (no case for a
+  of the random near starts most (88 of 697 failing lines stay lost). Every one of these losses ends `NoCell`. Hull starts hit its known gap (no case for a
   start on a boundary face), which also loses lines that are right today.
 - **For F29 item 2:** the two defects do not have the same cause. One fix could cover both only if the flight rule's
-  start cases are completed (boundary start, the 88 remaining near starts, not analysed: rows
-  `flight2x on failing lines|how the walk ended`) AND it is run on planar meshes, which F29 item 3 does not do. The
+  start cases are completed (boundary start, the 88 remaining near starts, `NoCell`, not traced further) AND it is run on planar meshes, which F29 item 3 does not do. The
   change of section 7 is separate from the flight rule and much smaller.
 
 ## 7. Proposal (NOT made)
@@ -316,4 +316,4 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 
 The random draws use `sin` and `cos`, which differ in the last bit between macOS and Linux (`w615-proto-report.md`
 3.1), so a cloud run may move counts of the random strata by a few. The tables above were produced on macOS (release,
-the same harness); the cloud job named at the top is the one-command reproduction.
+the same harness); the cloud job named at the top is the one-command reproduction, and until it has run no number here has a job id.
