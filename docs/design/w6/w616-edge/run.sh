@@ -20,9 +20,9 @@ grep -E 'test result|panicked|^test ' "$OUT/edge.log" >> "$OUT/summary.txt"
 # some rows share a line with the harness's "test ... " prefix
 grep -oE 'W616\|.*' "$OUT/edge.log" > "$OUT/rows.txt"
 for s in kuhn near; do
-  python3 -B "$D/w616-edge/validate.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" >> "$OUT/validate.txt" 2>&1
+  "${PYTHON:-python3}" -B "$D/w616-edge/validate.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" >> "$OUT/validate.txt" 2>&1
   echo "validate $s exit $?" >> "$OUT/summary.txt"
-  python3 -B "$D/w616-edge/classify.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" > "$OUT/classify-$s.txt" 2>&1
+  "${PYTHON:-python3}" -B "$D/w616-edge/classify.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" > "$OUT/classify-$s.txt" 2>&1
   echo "classify $s exit $?" >> "$OUT/summary.txt"
 done
 cargo test --release -p sm-rt --test it w616accept:: -- --include-ignored --test-threads=1 > "$OUT/accept.log" 2>&1

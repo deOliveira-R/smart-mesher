@@ -219,6 +219,26 @@ fn w616_counts() {
             println!("W616|kind|jitter {jitter}|{k}|lines {}|lost {}|sum off {}", c[2], c[0], c[1]);
         }
         dump(&out_dir().join(format!("kuhn-{jitter}.jsonl")), &m, &t, &list);
+        {
+            use rayon::prelude::*;
+            // every line by the distance of its start and of its whole stretch to the nearest edge (threshold: tol)
+            let res: Vec<(bool, bool, Fate)> = list
+                .par_iter()
+                .map_init(Scratch::new, |sc, (_, c)| {
+                    stretch(c).map(|(p0, len)| {
+                        let near = crate::w615cut::min_edge_dist(&m, p0, p0) <= 1e-6;
+                        let pass = crate::w615cut::min_edge_dist(&m, p0, add(p0, c.d, len)) <= 1e-6;
+                        (near, pass, fate(&t, p0, c.d, len, sc).0)
+                    })
+                })
+                .flatten()
+                .collect();
+            for (label, near, pass) in [("start within 1e-6 of an edge", true, true), ("start farther, line passes within 1e-6", false, true), ("never within 1e-6", false, false)] {
+                let sel: Vec<_> = res.iter().filter(|r| r.0 == near && r.1 == pass).collect();
+                let n = |f: Fate| sel.iter().filter(|r| r.2 == f).count();
+                println!("W616|starts and flight|jitter {jitter}|{label}|lines {}|lost {}|sum off {}", sel.len(), n(Fate::Lost), n(Fate::SumOff));
+            }
+        }
 
         let mut co = BuildOptions::default();
         co.planarity_tol = 1e-9;
@@ -632,7 +652,13 @@ fn w616_flight() {
     for jitter in [0.0, 0.1] {
         let f = Field::new(crate::w615slanted::kuhn_mesh(6, 6, 4, jitter), 1.0);
         let (edges, verts, faces) = features(&f);
-        for class in ["edge, random direction", "edge, angle 1e-2", "edge, angle 1e-4", "vertex, random direction", "face, angle 1e-4"] {
+        let mut classes = vec!["edge, random direction", "edge, angle 1e-2", "edge, angle 1e-4", "vertex, random direction", "face, angle 1e-4"];
+        // exactly parallel to an edge (the family that fails at the start). Not on the flat grid: there the line of an
+        // edge is a grid line, and no start on it is clear of the faces.
+        if jitter > 0.0 {
+            classes.push("edge, parallel");
+        }
+        for class in classes {
             for off in [0.0, 1e-16, 1e-14, 1e-12, 1e-10, 1e-8, 1e-7, 3e-7, 1e-6, 3e-6] {
                 let n = 20_000usize;
                 let res: Vec<(Fate, bool, f64)> = (0..n)
@@ -646,7 +672,9 @@ fn w616_flight() {
                                 let e = edges[(uni(&mut r) * edges.len() as f64) as usize % edges.len()];
                                 let q = add(e[0], sub(e[1], e[0]), 0.1 + 0.8 * uni(&mut r));
                                 let along = unit(sub(e[1], e[0]));
-                                let d = if class.ends_with("1e-2") {
+                                let d = if class.ends_with("parallel") {
+                                    if r.unit() < 0.0 { [-along[0], -along[1], -along[2]] } else { along }
+                                } else if class.ends_with("1e-2") {
                                     unit(add(along, crate::w615cut::perp(along, &mut r), 1e-2))
                                 } else if class.ends_with("1e-4") {
                                     unit(add(along, crate::w615cut::perp(along, &mut r), 1e-4))
@@ -671,13 +699,17 @@ fn w616_flight() {
                             let in_box = p0[0].abs() < 1.0 && p0[1].abs() < 1.0 && p0[2] > 0.0 && p0[2] < 1.0;
                             let clear = in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5));
                             if clear {
-                                return f.run(p0, d, sc, false);
+                                return f.run(p0, d, sc, true);
                             }
                         }
                     })
                     .collect();
+                let mut hist = [0usize; 9];
+                for r in &res {
+                    hist[decade_bin(r.2)] += 1;
+                }
                 let t = res.into_iter().fold([0usize; 4], add4);
-                println!("W616|flight|jitter {jitter}|{class}|offset {off:e}|lines {}|lost {}|sum off {}|far cell {}", t[0], t[1], t[2], t[3]);
+                println!("W616|flight|jitter {jitter}|{class}|offset {off:e}|lines {}|lost {}|sum off {}|far cell {}|closest edge approach {hist:?}", t[0], t[1], t[2], t[3]);
             }
         }
     }

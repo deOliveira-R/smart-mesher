@@ -101,11 +101,13 @@ def walk_anchored(cell, p0, d, tol, cap=2000):
     return "Lost:Cap", steps
 
 
-def walk_flight(cell, p0, d, cap=2000):
+def _walk_flight(cell, p0, d, cap=2000):
     """flight2x of ../w615-flight/flight.py (the rule of w615-flight.md section 6) FORCED ON in every cell of the planar
     mesh (`any_nonplanar` and `nonplanar_cell` set true), from the start cell the tracker located."""
     st = today.St(cell, p0, d)
     steps = []
+    # `step_flight` falls back to today's step when the mesh has no non-planar face: say it has one, in every cell
+    M.any_nonplanar, M.nonplanar_cell = True, [True] * M.nc
     for _ in range(cap):
         c = st.cell
         try:
@@ -167,6 +169,21 @@ def locate_by_line(cell0, p0, d, window):
     return cell0 if best is None else best[1]
 
 
+def _never(*_a):
+    raise AssertionError("the flight rule fell back to today's step")
+
+
+def walk_flight(cell, p0, d):
+    """`_walk_flight` with both of `step_flight`'s ways back to today's code closed, so that a silent fallback cannot
+    pass for the flight rule."""
+    keep = today.step_today, flight.planar_cell_step
+    today.step_today, flight.planar_cell_step = _never, _never
+    try:
+        return _walk_flight(cell, p0, d)
+    finally:
+        today.step_today, flight.planar_cell_step = keep
+
+
 def outcome(E, end, steps, length):
     W = far(tuple(float(x) for x in E.p), tuple(float(x) for x in E.d), steps)
     if end.startswith("Lost"):
@@ -216,7 +233,11 @@ def judge(i):
         c = locate_by_line(ln["cell"], p0, d, window) if ln["cell"] >= 0 else -1
         e2, s2 = walk(M, c, p0, d)
         r[name] = outcome(E, e2, [(c_, t) for c_, t, _f, _o in s2], length)
+    r["start"] = ln["start"]
     if ln["fate"] == "Ok" and dist <= FAR:
+        # flight2x also on a sample of the lines that are right today, chosen before any run: every 10th
+        if i % 10 == 0:
+            r["flight on a right line"] = outcome(E, *walk_flight(ln["cell"], p0, d), length)
         return r
     # first wrong decision
     T_of = [0.0]
@@ -262,6 +283,7 @@ def judge(i):
     pos = core.madd3(p0, d, T_of[decision])
     r["viol"] = violation(M, c_wrong, pos)
     r["miss"] = E.interval(c_wrong) is None
+    r["flight end"] = walk_flight(ln["cell"], p0, d)[0]
     # counterfactuals
     s = exact_start(E, ln["cell"]) if ln["cell"] >= 0 else None
     for name, cf in (
@@ -306,6 +328,29 @@ def main(paths):
         print(f"W616|{tag}|lines {len(res)}|lost {n['Lost']}|sum off {n['SumOff']}|right total but books a far cell {wrong_ok}")
         bins = collections.Counter(("rounding (<=1e-12)" if r["dist"] <= FAR else "within tol" if r["dist"] <= today.TOL * 1.0000001 else "beyond tol", r["fate"]) for r in res)
         print(f"W616|{tag}|dist of the booked cells by fate {dict(sorted(bins.items()))}")
+        print(f"W616|{tag}|first definition: right total and wrong cell length W > 1e-9 (exact closed cells)|{sum(1 for r in res if r['fate'] == 'Ok' and r['W'] > WTOL)}")
+        right = [r for r in res if "flight on a right line" in r]
+        for hull in (False, True):
+            sub = [r for r in right if r["start"] != hull]
+            o = collections.Counter(r["flight on a right line"][0] for r in sub)
+            far_ = sum(1 for r in sub if r["flight on a right line"][0] == "ok" and r["flight on a right line"][1] > FAR)
+            print(f"W616|{tag}|flight2x on right lines (every 10th)|{'hull start' if hull else 'start on a point'}|lines {len(sub)}|{dict(sorted(o.items()))}|of the ok, far cell {far_}")
+        for fate_ in ("Lost", "SumOff"):
+            sub = [r for r in res if r["fate"] == fate_]
+            for hull in (False, True):
+                part = [r for r in sub if r["start"] != hull]
+                o = collections.Counter(r["located start, flight2x forced"][0] for r in part)
+                far_ = sum(1 for r in part if r["located start, flight2x forced"][0] == "ok" and r["located start, flight2x forced"][1] > FAR)
+                print(f"W616|{tag}|flight2x on failing lines|{fate_}|{'hull start' if hull else 'start on a point'}|lines {len(part)}|{dict(sorted(o.items()))}|of the ok, far cell {far_}")
+        ends = collections.Counter(r["flight end"] for r in res if r["fate"] != "Ok")
+        print(f"W616|{tag}|flight2x on failing lines|how the walk ended {dict(sorted(ends.items()))}")
+        seen_kinds = set()
+        for r in res:
+            key = (r["kind"], r["fate"])
+            if r["fate"] != "Ok" and key not in seen_kinds and tag.startswith("kuhn"):
+                seen_kinds.add(key)
+                ln = LINES[r["i"]]
+                print(f"W616|{tag}|first failing|{r['kind']}|{r['fate']}|line {r['i']}|p0 {ln['p0']}|d {ln['d']}|sum - length {ln['err']}")
         for name in ("start rule: earliest entry", "start rule: most of the first tol"):
             o = collections.Counter(r[name][0] for r in res)
             f = sum(1 for r in res if r[name][0] == "ok" and r[name][1] > FAR)
