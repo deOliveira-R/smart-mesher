@@ -167,7 +167,9 @@ def walk_line(M, spec, rule, cell, B, cache):
         ref = get_ref(M, cache, o, d)
         steps, status, nc, runs = run.run_ray(M, step, st)
         steps = list(steps)
-        if spec.get("scale") and rule == "today":  # today's step returns the PARAMETER as length; d is not a unit vector
+        # today's step returns the PARAMETER as length, and d of an `exact` line is not a unit vector. `flight2x` and
+        # `flight2x_w615` ARE today's step on a mesh with only planar faces (warp 0), so their lengths are scaled there too
+        if spec.get("scale") and (rule == "today" or (rule in ("flight2x_w615", "flight2x") and not M.any_nonplanar)):
             steps = [(c, l * norm3(d)) for c, l in steps]
             runs = [(c0 * norm3(d), c1 * norm3(d), n) for c0, c1, n in runs]
         if isinstance(ref, tuple):
@@ -302,7 +304,11 @@ def main():
                             n = len(LN.fixed_lines(build(g, w, o), k))
                             tasks += [(g, w, o, 0, k, lo, min(lo + 50, n), rules) for lo in range(0, n, 50)]
                         continue
-                    if (k.startswith("touch_hull") and (g not in LN.NONCONVEX or w == 0)) or (g == "f" and not k.startswith("touch_hull")):
+                    if k.startswith("touch_hull"):
+                        # a contact from inside needs a hull that is not convex: (e), (f), warped. `graze`, `cross`: every mesh
+                        if k.split("/")[2] in ("inside", "enter") and (g not in LN.NONCONVEX or w == 0):
+                            continue
+                    elif g == "f":  # (f) carries the `touch_hull` lines only
                         continue
                     for s in seeds:
                         tasks.append((g, w, o, s, k, 0, a.n, rules))
@@ -313,7 +319,7 @@ def main():
             if n % 200 == 0:
                 print(f"  {n}/{len(tasks)} tasks", file=sys.stderr, flush=True)
     results.sort(key=lambda x: x[0])
-    agg, tot, firsts, none = {}, {}, {}, {}
+    agg, tot, firsts, none, hulls = {}, {}, {}, {}, {}
     hl = hashlib.sha256()
     fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout")
     for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
@@ -325,8 +331,16 @@ def main():
                 for f in fields:
                     x[f] += v[f]
                 x["missing"] = max(x["missing"], v["missing"])
-            if v["first"] and (k.split("/")[0], r) not in firsts:
-                firsts[(k.split("/")[0], r)] = v["first"]
+            part, first = k.split("/")[0], k.split("/")[0]
+            if part == "touch_hull":  # apart by contact and by hull: (a) to (d) convex, (e) and (f) not
+                hull = "e,f" if g in LN.NONCONVEX else "a-d"
+                first = f"touch_hull {k.split('/')[2]} {hull}"
+                x = hulls.setdefault((k.split("/")[2], k.split("/")[3], hull, r), dict(dict.fromkeys(fields, 0), missing=0.0))
+                for f in fields:
+                    x[f] += v[f]
+                x["missing"] = max(x["missing"], v["missing"])
+            if v["first"] and (first, r) not in firsts:
+                firsts[(first, r)] = v["first"]
     cell = lambda x: "-" if not x or not (x["lines"] or x["skip"]) else (
         f"{x['lines']} / {x['fail']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['midend']} / {x['skip']} / {x['adm']}")
     out = [f"# W6-16 BOUND results (geoms {a.geoms}, warps {a.warps}, offsets {a.offsets}, seeds {a.seeds}, n {a.n})", "",
@@ -348,8 +362,8 @@ def main():
             + ", ".join(f"{r}: {tot.get(('all', r), {}).get('midout', 0)} / {tot.get(('all', r), {}).get('midin', 0)}" for r in rules)]
     touch = [k for k in kinds if k.startswith("touch_hull") and any((k, r) in agg for r in rules)]
     if touch:
-        out += ["", "`touch_hull` lines (geometries e and f): judged / failing / of the failing, ENDED at the touch point / rays that lost "
-                "track length (most missing)", "", "| kind | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
+        out += ["", "`touch_hull` lines (`inside`, `enter`: geometries e and f; `graze`, `cross`: every geometry): judged / failing / "
+                "of the failing, ENDED at the hull point / rays that lost track length (most missing)", "", "| kind | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
         sums = {}
         for k in touch + [None]:
             row = []
@@ -365,6 +379,14 @@ def main():
                     y["missing"] = max(y["missing"], x["missing"])
                 row.append(f"{x['lines']} / {x['fail']} / {x['attouch']} / {x['short']} ({x['missing']:.4g})")
             out.append(f"| {k or 'all touch_hull'} | " + " | ".join(row) + " |")
+        out += ["", "The same by hull: (a) to (d) are convex, (e) and (f) are not", "",
+                "| contact, how, geometries | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
+        for c, how, hull in sorted({key[:3] for key in hulls}):
+            row = []
+            for r in rules:
+                x = hulls.get((c, how, hull, r))
+                row.append("-" if x is None else f"{x['lines']} / {x['fail']} / {x['attouch']} / {x['short']} ({x['missing']:.4g})")
+            out.append(f"| {c}, {how}, {hull} | " + " | ".join(row) + " |")
     out += ["", "## First failing line per (kind, rule)", ""]
     for key in sorted(firsts):
         out.append(f"- {key}: {firsts[key]}")

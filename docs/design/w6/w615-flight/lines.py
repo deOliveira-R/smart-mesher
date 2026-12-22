@@ -274,8 +274,9 @@ BOUND_KINDS = ([f"start_boundary/{w}/{d}" for w in WHERE for d in ("in", "tan", 
                + [f"enter_outside/{w}/{h}" for w in WHERE for h in ("aim", "graze")]
                + [f"reflect/{w}" for w in WHERE] + ["in_face/start", "in_face/through", "audit", "gate"]
                + [f"touch_hull/{w}/{c}/{d}" for w in ("apex", "vertex", "edge") for c in ("inside", "enter", "graze")
-                  for d in ("exact", "near")])
-NONCONVEX = ("e", "f")  # the geometries whose hull is not convex: the only ones with `touch_hull` lines
+                  for d in ("exact", "near")]
+               + [f"touch_hull/{w}/cross/{d}" for w in ("apex", "vertex", "edge") for d in ("exact", "near")])
+NONCONVEX = ("e", "f")  # the geometries whose hull is not convex: only they have `inside` and `enter` contacts
 TINY = Fr(1, 2 ** 30)
 DEC = (1e-9, 1e-8, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 
@@ -392,6 +393,10 @@ def hull_point(M, r, where):
     faces = [f for f in M.faces if f.right == NONE and f.apex is not None and not f.planar]
     if where != "apex":
         faces = [f for f in M.faces if f.right == NONE]
+    elif not faces:  # no warped boundary face (geometries (a) to (d), and every geometry at warp 0): a planar one's apex
+        faces = [f for f in M.faces if f.right == NONE and f.apex is not None]
+    if not faces:
+        return None
     f = r.choice(faces)
     k = r.randrange(len(f.tris))
     pts = f.tris[k].pts
@@ -413,10 +418,11 @@ def hull_point(M, r, where):
 
 
 def gen_touch(M, r, where, case_, how):
-    """A line that TOUCHES a point q of a non-convex hull: the exact line through (P0, q) is on the same side of the mesh
-    just before and just after q. `inside`: it starts in the mesh and is in it all the way to q (contact from inside);
-    `enter`: it starts outside, enters, and then touches from inside; `graze`: it starts outside and is outside on both
-    sides of q. how = `exact`: the float pair (P0, fl(P0 + d)) has fl(P0 + d) == q and d == q - P0 in rationals, so the
+    """A line that holds a point q of the hull exactly or nearly. TOUCHES (the line is on the same side of the mesh just
+    before and just after q): `inside`: it starts in the mesh and is in it all the way to q (contact from inside); `enter`:
+    it starts outside, enters, and then touches from inside (both need a hull that is not convex); `graze`: it starts
+    outside and is outside on both sides of q (any hull). CROSSES: `cross`: it is outside from its start to q and in the
+    mesh just after q, so it ENTERS at q. how = `exact`: the float pair (P0, fl(P0 + d)) has fl(P0 + d) == q and d == q - P0 in rationals, so the
     line holds q exactly (d is NOT a unit vector); `near`: d = unit3(q - P0), the line misses q by about a rounding."""
     for _ in range(200):
         h = hull_point(M, r, where)
@@ -441,7 +447,7 @@ def gen_touch(M, r, where, case_, how):
             c0 = locate_exact(M, of)
         except ArithmeticError:
             continue
-        if (case_ == "graze") != (before == NONE) or (before == NONE) != (after == NONE):
+        if (before == NONE, after == NONE) != (case_ in ("graze", "cross"), case_ != "cross"):
             continue
         if (case_ == "inside") != (c0 != NONE):
             continue
@@ -452,7 +458,7 @@ def gen_touch(M, r, where, case_, how):
         inside_ = [locate_exact(M, _at(of, u, (x + y) / 2)) != NONE for x, y in zip(pts, pts[1:])]
         if case_ == "inside" and not all(inside_):
             continue
-        if case_ == "graze" and any(inside_):
+        if case_ in ("graze", "cross") and any(inside_):  # all intervals up to q
             continue
         if case_ == "enter" and (True not in inside_ or not all(inside_[inside_.index(True):])):
             continue
@@ -471,7 +477,9 @@ def gen_bound(M, case, seed, kind, i):
     part = kind.split("/")
     where = part[1]
     if part[0] == "touch_hull":
-        return gen_touch(M, r, where, part[2], part[3]) if M.name in NONCONVEX else None
+        if part[2] in ("inside", "enter") and M.name not in NONCONVEX:
+            return None
+        return gen_touch(M, r, where, part[2], part[3])
     if part[0] == "start_boundary":
         q, n, e1 = boundary_point(M, r, where)
         e2 = cross3(n, e1)

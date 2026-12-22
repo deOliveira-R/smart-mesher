@@ -33,6 +33,7 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
 | 3 | delta jump, resumed state, `locate`'s choice (a rule change) | done (section 7) |
 | 4 | full runs in the cloud | done: jobs `20261222-062255-w616-bound-final`, `20261222-062303-w616-bound-ctlfinal` (c3d-standard-8) |
 | 5 | the reviewer's two findings: the judge counts mid-face ends and entries; `touch_hull` lines, geometry (f), `mirror0.py` | done: jobs `20261222-090626-w616-BOUNDfix-main`, `20261222-090635-w616-BOUNDfix-control`, `20261222-105858-w616-BOUNDfix-split`, `20261222-110030-w616-BOUNDfix-full` |
+| 6 | second review: `graze` contacts on the convex geometries, a `cross` kind (the line enters at a hull point), today's lengths on a planar mesh scaled | harness done; full run and text pending (the numbers below are still those of stage 5, and the verdict is incomplete) |
 
 From `docs/design/w6/w615-flight/`: `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set (a few
 minutes on a laptop, every kind); `sh w616.sh <outdir> <jobs>` adds the full runs (hours on a laptop; the cloud runs
