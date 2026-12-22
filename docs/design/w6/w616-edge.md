@@ -36,8 +36,9 @@ There are **two causes**.
    generic rays) holds **for the strata that were run**, not for flight in general: none of them had a direction within
    1e-9 rad of a face.
 5. **The flight-line rule does not run on a planar mesh as ruled.** Forced on in every cell it loses no line of the
-   in-flight class and books no far cell, but at coordinates times 1e4 it leaves 16,388 chord sums off by more than
-   1e-9. For the start class it cures the failing lines of the control that start on a point, but not those that start
+   in-flight class, but at coordinates times 1e4 it leaves 16,388 of the failing lines with a chord sum off by more than
+   1e-9 AND, in a local probe, puts off the sum of **about a third of the lines that are right today** (13,675 of
+   37,510). For the start class it cures the failing lines of the control that start on a point, but not those that start
    on the hull, not all random near starts, and it LOSES about 4 in 10 of the control's hull starts that are right today.
 6. **No change tried is clean on every set.** The start rule of section 7 cures the start class alone. For the in-flight
    class, "skip a grazing face only if it is the entry face" cures every dumped in-flight line but loses 7 lines of the
@@ -47,16 +48,16 @@ There are **two causes**.
 ## 1. How to run
 
 ```
-job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-4 --retry --time-cap 90 \
-  --worktree . --name w616-edge-two2 -- 'bash docs/design/w6/w616-edge/run.sh'
-job fetch 20261222-044105-w616-edge-two2 <dir>
+job submit --profile smart-mesh --profile gate --backend gce --machine c3d-standard-4 --retry --time-cap 110 \
+  --worktree . --name w616-edge-rev3b -- 'bash docs/design/w6/w616-edge/run.sh'
+job fetch 20261222-080048-w616-edge-rev3b <dir>
 ```
 
 Files: `edge.rs` (the line generator of `w615_g_family_control_ordinary_tets` copied without change, counts, ladder,
 reproducers, strata, the along-a-face stratum and its reproducer; runs inside the `sm-rt` test binary), `model.py` / `validate.py` (today's `exit_convex` of
 `w615-flight/today.py` on the dumped meshes), `classify.py` (exact reference, causes, counterfactuals), `traces.py` (the
 traces of sections 4, 5c and 7b, exact reference), `accept.rs`
-(the red tests), `run.sh`.
+(the red tests), `run.sh`, `probe.py` (two local probes, sections 6 and 7b).
 
 The Python copy of the walk equals the compiled tracker on every line: same cells and bit-identical step lengths,
 0 mismatches on 668,643 lines (`validate.py`, every dump). The replica has recovery off, so the default-recovery counts
@@ -336,7 +337,11 @@ parameter. All of them: skipped by `slack <= tol` (not by the entry-face half), 
 start clear of every face plane of the start cell. An earlier step of the same line can overshoot its exact interval by
 rounding alone (an ill-conditioned crossing), which hid 2 lines until the skip was looked for at every step.
 
-**The class test was extended after the second review's results.** The test above asks that the exact line still be in
+**The class test was extended after the second review's results**, in three steps, each made after seeing what the
+step before left over: the second test below; the search widened from "up to the first wrong step" to every step (an
+earlier step that overshoots by rounding hid the skip); and its restriction to lines that fail under the second
+definition. So the second test shows that the walk ran beyond a face it had skipped SOMEWHERE on the line, not that this
+was the first wrong decision. The test above asks that the exact line still be in
 the cell and leave it through the skipped face. It misses lines that had already left the cell, or cross two planes
 within rounding: on the lines of section 5d it left some "unclassified", "a grazing face skipped that is not the exact
 exit" or "plain minimum" (the counts of the first test are still printed, `causes under the first class test`). The
@@ -345,7 +350,7 @@ face (`slack <= tol`) that the exact line crosses outward, and the step taken en
 that face's plane. A first form asked only that the step end later in the line parameter than the crossing; 442 to
 1,868 lines per set that are RIGHT today meet that form, so it says nothing and was not used. The form used is met by
 no right line (by construction: a right line books nothing that far outside). The three M lines classed earlier as
-"tie (`tie_width`)" are of this second kind.
+"tie (`tie_width`)" (that was the first decision found wrong, 3.2e-12 from the cell taken) are of this second kind.
 
 **The second review's own lines** (`w616_review_lines`, `accept.rs`), all three reproduce with its numbers: grid times
 1e4, lost, sum short by 7,991 (default recovery: right); unit grid along an edge, sum +1.22e-9 (default recovery: the
@@ -364,7 +369,7 @@ Smallest sub-mesh that keeps the fate: 4 tetrahedra (cells 613, 616, 617, 623). 
 the line leaves the mesh through it (at T = 0.1193046773 in the float clip of `edge.rs`, which is ill-conditioned at this tilt; 0.11930471621 in rationals), and the walk books 0.2466 more. The line is then at most
 3e-10 outside the sub-mesh, so whether that length is wrong depends on what `tol` promises (the question of section 8).
 
-## 5d. Large coordinates and lines along edges (`w616_aimed`): added after the second review
+### 5d. Large coordinates and lines along edges (`w616_aimed`): added after the second review
 
 Grid K (6x6x4, jitter 0.1) with coordinates times 1, 100, 1e3, 1e4. Ten tilts from 1e-11 to 1e-7 rad, 3,000 lines per
 row, starts 0.15 to 0.3 box half-widths back and at least 1e-5 (absolute) from every face plane. Three aims: **face**
@@ -374,7 +379,8 @@ sizes and tilts were written before the first run; **edge-all was added after it
 edge, unlike the review, because it has no edge that runs to the boundary. 360,000 lines. The second review's lines
 come from a different generator, so its counts and these are not the same lines.
 
-Lost / chord sum off / right total but far cell (recovery off). "-" is 0/0/0.
+Lost / chord sum off / **books a far cell, whatever the fate** (so a lost or off line is counted twice and a row can
+exceed 3,000; `Field::run`), recovery off. "-" is 0/0/0.
 
 | scale, aim | 1e-11 | 1e-10 | 3e-10 | 7e-10 | 9.9e-10 | 1.01e-9 | 2e-9 | 3e-9 | 1e-8 | 1e-7 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -391,7 +397,8 @@ Lost / chord sum off / right total but far cell (recovery off). "-" is 0/0/0.
 | 1e4, edge-in | 0/0/2,481 | 6/0/3,000 | 915/0/3,000 | 2,094/0/2,957 | 2,376/0/2,941 | 2,274/0/2,902 | 991/0/1,800 | 625/0/1,133 | 121/0/232 | 8/0/18 |
 | 1e4, edge-all | 0/732/2,460 | 7/741/2,998 | 863/494/3,000 | 1,807/210/2,958 | 2,023/161/2,932 | 1,932/158/2,893 | 860/83/1,796 | 534/54/1,163 | 97/4/199 | 9/0/30 |
 
-With the DEFAULT recovery (`Nudge { tries: 3 }`) the sums off stay as they are and fewer lines are lost: face at 1e4
+With the DEFAULT recovery (`Nudge { tries: 3 }`) the sums off stay as they are (three rows at 1e4 have one more: 211,
+162, 159) and fewer lines are lost: face at 1e4
 13, 64 and 55 lines (tilts 3e-10, 7e-10, 9.9e-10); edge-all at 1e4 up to 439 per row (3, 253, 439, 416, 380, 93, 44, 8,
 1 from 1e-10 on); edge-all at 1e3 3 per row at 9.9e-10, 1.01e-9 and 2e-9; edge-in: none.
 
@@ -401,6 +408,8 @@ the unit box it also gives sums off along edges (up to 48 per 3,000).
 **Classes.** Every lost (19,422), sum-off (13,456) and far-cell (184,368) line of these is cause 2: 15,773 / 12,892 /
 172,617 by the first test, 3,649 / 564 / 11,751 by the second. None is left unclassified. The largest distance of a
 wrong booking is 1.3e-9 (scale 1), 1.3e-7 (100), 9.1e-7 (1e3), 5.0e-6 (1e4, above `tol`).
+
+## 6. Would the flight-line rule cure each class
 
 **Start class:**
 
@@ -419,16 +428,21 @@ wrong booking is 1.3e-9 (scale 1), 1.3e-7 (100), 9.1e-7 (1e3), 5.0e-6 (1e4, abov
   the losses, sums off and far cells stay at every scale (within a few tens of lines of today's).
   For lines along an edge the rebuild and the skip act TOGETHER (the rebuilt point lands on or past the next
   near-parallel plane, section 7b), so the statement "not the rebuild" is true of the start class only.
-- **Forced on in every cell: it cures the losses and the wrong cells, not every sum at large coordinates.** On 5c all
-  660 sums off become right and no far cell remains. On 5d no line is lost and no far cell remains; at scales 1 and 100
-  every failing line becomes right, at 1e3 3 sums stay off, and at 1e4 **16,388 lines end with a sum off by more than
-  1e-9** (some of them lost today, some far cells today). A local probe (not from the job) found errors of 1e-9 to 2e-8
-  on lengths of about 1.5e4; the cause was not traced. The bound is the acceptance bound and is not changed here. Of
-  lines that are right today only a small sample was run under flight2x on 5d (scale 1).
+- **Forced on in every cell: it cures the losses, NOT the chord sums at coordinates times 1e4, where it also breaks
+  lines that are right today.** On 5c all 660 sums off become right and no far cell remains. On 5d no failing line
+  is lost; at scales 1 and 100 every failing line becomes right with no far cell, at 1e3 3 sums stay off, and at 1e4
+  **16,388 failing lines end with a sum off by more than 1e-9** and a few book a cell just beyond the threshold (face:
+  7 lines, at most 1.35e-8 against 1e-8).
+- **Lines right today under flight2x** (`probe.py flight`, a LOCAL run on macOS dumps, not from the job): coordinates
+  times 1e4, sum off on 7,309 of 18,500 (face), 3,166 of 9,536 (edge-in), 3,200 of 9,474 (edge-all); none lost. No line
+  broken on edge-in and edge-all at 1e3 or edge-all at 100 (other sets not probed). The errors are 1e-9 to 2e-8 on lengths
+  of about 1.5e4; the cause was not traced. The 1e-9 bound is the acceptance bound and is not changed here. The job's own
+  sample of right lines (every 10th) is empty from scale 100 up: it also asks `W <= 1e-9`, a threshold left ABSOLUTE.
 
-**For F29 item 2:** the flight rule forced on covers the in-flight class up to the sums at 1e4 and the start class only
-partly (boundary start, the 88 remaining near starts, `NoCell`, not traced further), and only if it runs on planar
-meshes, which F29 item 3 does not do.
+**For F29 item 2:** the flight rule forced on covers the in-flight class on the 5c sets and on 5d up to scale 100 (3
+sums at 1e3), and FAILS the chord-sum bound at 1e4, also on lines that are right today. It covers the start class only
+partly (boundary start, the 88 remaining near starts, `NoCell`, not traced further). And it does either only if it runs
+on planar meshes, which F29 item 3 does not do.
 
 ## 7. Proposal for the start class (NOT made)
 
@@ -483,7 +497,10 @@ is never an exit." The skip is `md <= GRAZE && (f == entry || slack <= tol)`.
   This was the proposal of this document before the second review.
 - **B, entry face only:** `md <= GRAZE && f == entry`.
 
-Neither adds or changes a tolerance. **A is only a partial cure.** Replica on every dumped line (lost / sum off / far
+Neither adds or changes a tolerance. **A is only a partial cure.** The second review's own numbers for A (first 400 of
+each of its strata): K leaves 2 of 8 sums off and 996 of 3,383 far cells; its K100 122 of 491 sums off; grid times 1e4
+312 of 963 lost; lines right today and wrong under A: K 1, K100 1, K1000 5, x1e4 40. On the sets here (other
+generators, so other counts) A breaks no right line at scale 1. Replica on every dumped line (lost / sum off / far
 cell; "broken" = lines with a right total today that are lost or off under the change):
 
 | set | today | A | B |
@@ -515,11 +532,14 @@ slack computed from `p0`):
 So keeping the line does not repair A, and does not help B. The second review ran B on its own lines and found one
 right line on K that B loses; on the 360,000 aimed lines here B loses none, and on the control it loses 7.
 
-**Why B is not a proposal as it stands.** The `slack <= tol` half protects lines that lie IN a face whose float `n.d` is
-positive by rounding (section 4): without it 7 control lines that are right today are lost. It dates from the first
-tracker commit (`0977da37`); no test was found that states why it reaches as far as `tol`. A fix has to tell a line in a
-face from a line leaving through it at a tiny angle; the float `n.d` and slack of today's rebuilt point do not (both can
-be exactly 0 or of either sign). No rule that does was tried. **This item is open.**
+**Why B is not a proposal as it stands: it loses 7 control lines that are right today** (traced, `probe.py b7`, local run
+on the kuhn-0.1 dump). All 7 run from or to a grid vertex, along faces. At the first step where B differs from today,
+the face it takes has float `n.d` between 1e-18 and 1e-16 and float slack within 1.1e-16 of zero (exact `n.d` 7e-18 or
+less in size, exact slack at p0 zero or 2e-19): the line lies in that face to rounding, and `n.d` is positive by rounding. Today's
+`slack <= tol` skips it; B takes it, mostly with a step of length 0, and all 7 walks then circle until the step cap. So
+the `slack <= tol` half protects lines in a face. It dates from the first tracker commit (`0977da37`); no test was found
+that states why it reaches as far as `tol`. A fix has to tell a line in a face from a line leaving through it at a tiny
+angle. No rule that does was tried. **This item is open.**
 
 **Pins and contract** (A or B). The contract is not touched and nothing built changes (structure hashes, cache keys).
 The change is in the path of every convex planar cell, so a pinned RESULT can move wherever a ray runs within 1e-9 of
@@ -552,7 +572,7 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 ## 9. Not covered
 
 - A rule that cures the in-flight class without losing the lines that lie in a face (section 7b): not found, not tried.
-- The sums off of flight2x at coordinates times 1e4: cause not traced.
+- The sums off of flight2x at coordinates times 1e4 (failing and right lines): cause not traced.
 - The mini BEAVRS mesh (mostly non-tetrahedral, non-planar faces): the losses of `w615-cut.md` there with cause
   `RecoveryFailed` and chord errors up to 7.3e-4 are not shown to be of this class.
 - The corpus decks; other cell shapes; `World`; facet inputs; starts given with a `hint`; starts without direction.
@@ -574,8 +594,8 @@ mismatches on all 21 dumps (668,643 lines), the trace of line 4409 runs, the sev
 assertions. Earlier jobs: `20261222-044105-w616-edge-two2` (all of its rows are reproduced identically; the classifier
 counts for K100 and the class of the three M lines differ by the two changes of section 5c),
 `20261222-054524-w616-edge-accept`, `20261222-023021-w616-edge-final`. `20261222-074528-w616-edge-rev3` was removed
-from the queue (no room for its machine) and resubmitted as `rev3b`. The flight2x sum errors of section 6 are from a
-local probe.
+from the queue (no room for its machine) and resubmitted as `rev3b`. The right-line flight2x counts of section 6 and
+the 7 lines of 7b are from local runs of `probe.py`.
 
 The random draws use `sin` and `cos`, which differ in the last bit between macOS and Linux (`w615-proto-report.md`
 3.1): counts of the random and tilted strata differ by a few between a laptop run and the job. The tables are Linux's.
