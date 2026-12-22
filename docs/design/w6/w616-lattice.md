@@ -39,10 +39,37 @@ Everything below is in the commit that precedes the first job. Nothing is filter
 
 ## 2. The control
 
-To be written from the survey (section 3).
+**The mesher cannot produce an all-flat mesh of this fixture** as far as we know: the warp comes from near-coincident cap
+pairs of the CAD, taken up by the sweep as a gradual shift (`CopyFit::Morph`); the sweep parameter `spread` only moves the
+shift between layers, and before `mesh.preserve_volume` there are already 91,233 non-planar faces. (Not tried: a
+tetrahedral strategy.) So two controls, both used:
+
+1. **The straightened mesh (made by the harness, not by the mesher).** Same vertices, faces and cells; every face edge that
+   changes z and runs less than 1e-3 horizontally is a column edge, and a column takes the x, y of its lowest vertex. Result
+   (survey job `20261222-014314-w616-latt-survey2`): **0 non-planar faces**, 0 cells with volume not positive, the same box
+   (total volume within 4.2e-13), largest vertex move 4.84e-4 cm, 323,262 vertices moved. The limit is a harness choice,
+   taken from the survey before any ray: 1e-6 leaves 61,322 non-planar faces, 1e-2 inverts 1,825 cells, 6e-2 inverts 519,130.
+2. **The flat part of the unmodified mesh:** the lines that meet no axis box of a cell with a non-planar face (79,359 of
+   1,008,957 cells), by a slab test with no tracker involved. Conservative: a line may meet the box and not the cell.
+
+Sets a, b, d are the same lines on both meshes; set c takes its points from the mesh it traces.
 
 ## 3. Survey
 
+Jobs `20261222-013452-w616-latt-survey` (stopped at the first control attempt, which joined every edge and was not a mesh)
+and `20261222-014314-w616-latt-survey2` (command `W616_MODE=survey bash docs/design/w6/w615-beavrs-graze/run-lattice.sh`).
+
+- Mesh: 1,008,957 cells, 91,201 non-planar faces (the W6-15 numbers), all between z = 40.52 and 402.51.
+- 6,611 distinct vertex z, 106 of them with at least 1,000 vertices (104 interior planes). Most warped level: 88.440833.
+- The deck's positions are met by vertex coordinates bit for bit (pin centres, pin boundaries, the grid wall 0.61015):
+  an offset-0 line there is exactly on the mesh, not beside it.
+- Box: every boundary face within 2.8e-14 of a box plane; the analytic reference agrees with the fan triangles of the
+  boundary faces to 4.1e-14 on 2,000 seeded lines.
+- Lines of sets a, b, d: 722,682 / 1,494,528 / 413,712 (each traced from both ends), of them in the flat part 458,470 /
+  1,293,504 / 318,240.
+
 ## 4. Results
+
+(filled per job)
 
 ## 5. Not covered

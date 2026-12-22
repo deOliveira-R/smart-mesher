@@ -432,11 +432,11 @@ mod lattice {
         let mut d = [f64::INFINITY; 4];
         let mut w = 0.0;
         for f in ids {
-            let l = loop_pts(cx.m, FaceIx::new(f as usize));
             let (lo, hi) = face_box(cx.m, f as usize);
             if (0..3).any(|k| p[k] < lo[k] - R || p[k] > hi[k] + R) {
                 continue;
             }
+            let l = loop_pts(cx.m, FaceIx::new(f as usize));
             for i in 0..l.len() {
                 let e = sub(p, l[i]);
                 d[0] = d[0].min(dot(e, e).sqrt());
@@ -1033,17 +1033,24 @@ mod lattice {
             }
             return;
         }
-        if has("a") {
-            run_lines(&cx, &warped, "mesh", "a", &set_a(cx.lo, cx.hi), t0);
-        }
-        if has("b") {
-            run_lines(&cx, &warped, "mesh", "b", &set_b(cx.lo, cx.hi), t0);
-        }
-        if has("c") {
-            run_lines(&cx, &warped, "mesh", "c", &set_c(m, &lv, picks, cx.lo, cx.hi), t0);
-        }
-        if has("d") {
-            run_lines(&cx, &warped, "mesh", "d", &set_d(&pl, cx.lo, cx.hi), t0);
+        // The control: the same connectivity with every column made vertical (limit 1e-3: the survey's flat, positive one).
+        let straight = straighten(m, 1e-3);
+        let control = prepare(&straight, "straight", t0);
+        let meshes: [(&str, &Mesh16, &dyn MeshRead); 2] = [("mesh", &cx, m), ("straight", &control, &straight)];
+        for (mesh, c, mm) in meshes {
+            // The "flat part" split uses the warped cells of the unmodified mesh for both, so the two see the same lines.
+            if has("a") {
+                run_lines(c, &warped, mesh, "a", &set_a(cx.lo, cx.hi), t0);
+            }
+            if has("b") {
+                run_lines(c, &warped, mesh, "b", &set_b(cx.lo, cx.hi), t0);
+            }
+            if has("c") {
+                run_lines(c, &warped, mesh, "c", &set_c(mm, &lv, picks, cx.lo, cx.hi), t0);
+            }
+            if has("d") {
+                run_lines(c, &warped, mesh, "d", &set_d(&pl, cx.lo, cx.hi), t0);
+            }
         }
     }
 }
