@@ -10,7 +10,7 @@ job `20261222-044105-w616-edge-two2` (the whole of `run.sh`, exit 0, gce c3d-sta
 | 2 | strata of starts and of lines in flight, the red acceptance tests, cloud runner | done |
 | 3 | generic rays and flight strata (10,200,000 lines) | done |
 | 4 | the flight rule really forced on; far-cell definitions; starts against flight | done |
-| 5 | second cause (lines in flight along a face, after review): stratum, class, variants, red tests | done |
+| 5 | second cause (lines in flight along a face, after review): stratum, class, variants, red tests; cloud-run | done |
 
 ## Verdict
 
@@ -441,7 +441,7 @@ from `tests/common`. Five tests, all RED today on their own assertions. Start cl
 the lines through and beside every interior vertex toward each neighbour (jitter 0: 1,376 of 12,600 fail); starts 1e-6
 beside a face moving along it (jitter 0: 110 of 4,000 fail; jitter 0.1 is not reached while jitter 0 fails). In-flight
 class: the reproducer of 5c (sum +1.5e-9, a thin margin above 1e-9, on fixed inputs); 4,000 draws of lines along
-interior faces on K100 from starts at least 1e-5 from every face plane (93 of the 2,672 traced fail; a first version
+interior faces on K100 from starts at least 1e-5 from every face plane (93 of the 2,672 traced fail, job `20261222-054524-w616-edge-accept`, where all five tests are red; a first version
 without that filter failed 128 of 3,179, and so mixed in start-class lines).
 
 It does not test the wrong-cell booking with a right total. That would be a new criterion: it is part of the question
@@ -472,7 +472,8 @@ test 3 and part of test 2 would be a new criterion rather than the old one. The 
 
 Job `20261222-044105-w616-edge-two2` (`run.sh` at commit `88cf9f84`): 8 harness tests pass, `validate.py` gives 0
 mismatches on all seven dumps (308,640 lines, M included), the five acceptance tests of that commit fail. It was run
-before the clear-start filter of the K100 acceptance test (section 8). Job `20261222-023021-w616-edge-final` (harness
+before the clear-start filter of the K100 acceptance test; job `20261222-054524-w616-edge-accept` ran the
+acceptance tests as committed (section 8). Job `20261222-023021-w616-edge-final` (harness
 of `4aa8e141`): all of its 260 rows are reproduced identically by the later job. Job `20261222-042927-w616-edge-two`
 was cancelled while queued and replaced by `two2`.
 
