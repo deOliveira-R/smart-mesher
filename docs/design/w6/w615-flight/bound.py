@@ -224,7 +224,7 @@ def walk_line(M, spec, rule, cell, B, cache, tri_mirror=False, max_legs=MAX_LEGS
             j["short"] = miss if miss > 1e-9 else 0.0
         if "q" in spec:  # a `touch_hull` line: did the walk END at the touch point?
             j["attouch"] = status == "end" and abs(math.fsum(l for _, l in steps) - norm3(sub3(spec["q"], spec["P0"]))) <= 1e-9
-        j["nofaceray"] = status == "end" and st.entry == NONE
+        j["nofaceray"] = status == "end" and st.entry == NONE and bool(steps) and steps[-1][0] != NONE
         j.update(start=cell, leg=leg, o=o, d=d, trk=run.fmt_seq(merge_thresh(steps, 1e-9)),
                  ref="admissible" if isinstance(ref, tuple) else run.fmt_seq(ref.seq))
         if failed(j) or not spec["reflect"] or status != "end":
