@@ -119,9 +119,12 @@ somewhere to go. Smallest found: lost 3 tetrahedra, sum off 2 (jitter 0 and 0.1 
 
 The tables are printed by `traces.py starts` (`trace-starts.txt` of the job) with the tracker's own face planes on the
 sub-mesh: `n.d` of the float direction and slack at the start (negative: outside). Corner k is that of the
-`W616|repro|...|corners` rows. Corrected after the fourth review: the sum-off table had `5.551e-17` where the tracker's
-plane gives `1.665e-16` (the old figure was not taken from the tracker's planes). The values at rounding size depend on
-the order of a face's vertices: the full 6x6x4 mesh is printed in the same file and can differ in them.
+`W616|repro|...|corners` rows. Changed after the fourth review: the sum-off table had `5.551e-17` for the face opposite
+corner 2 where the tracker's own plane gives `1.665e-16`. Both are rounding of an exact value of 8.6e-18 in size; where
+the old figure came from was not established (the harness's `tet_planes` gives 0 for that face, a local check). Values
+at rounding size depend on how the face normal is computed and on the order of the face's vertices: the full 6x6x4 mesh
+is printed in the same file and can differ in them. The "exact n.d" column uses UNNORMALISED rational normals: only its
+sign compares with "n.d".
 
 **Sum off, 2 tetrahedra** (line 1252, parallel to a grid edge, 3e-7 and 4e-7 from two faces):
 `p0 = (-9.527417436786814e-7, -1, 3.7972681352083093e-7)`, `d = (-0, 0.8, 0.6000000000000001)`.
@@ -608,9 +611,9 @@ away from the face. (On N, 1e-5 is also the size of the jitter times 1e4: neighb
 | N x1e3 | 162 / 118 | 2 / 89 |
 | N x1e4 | 177 / 56 | 439 / 60 |
 
-All cause-2 lines here start in the right cell. On K x1e4 they skip at step 0 (145 of the 148 lost, all 11 off); on
-the jitter-1e-9 grid many skip at a later step (260 of 439 lost at 1e4, 68 of 89 off at 1e3) (rows `|split|` of
-`classify-nearx.txt`).
+On K x1e4 most cause-2 lines skip at step 0 (145 of the 148 lost, all 11 off), from a start that is in the right cell
+(the class test requires it). On the jitter-1e-9 grid many skip at a later step (260 of 439 lost at 1e4, 68 of 89 off at
+1e3); whether their first cell holds the line is not printed (rows `|split|` of `classify-nearx.txt`).
 
 **The fourth review's own lines** (`w616_review4`, its generator copied; 2,000 per distance 1e-9, 1e-7, 9e-7, angles
 cycling; coordinates times 1e4): K lost 60, 56, 51 and sums off 11, 13, 6; jitter 1e-9 lost 125, 122, 104 and off 21, 24,
@@ -632,7 +635,8 @@ and 293 and 46 (jitter 1e-9); the rest are start class. Its two generic example 
 
 On the generic small-coordinate rays and the near-face starts of 5f, forced flight2x makes every dumped failing line right
 at coordinates up to 100 (at 1e3, 2 stay off and 1 sampled right line becomes off; at 1e4 many are off by its line
-representation, below).
+representation, below: at x1e4 no sum of the near-face sets is off against the line through `o, fl(o+d)`; on the
+jitter-1e-9 grid it also books a far cell on 2 lines).
 
 **In-flight class:**
 
@@ -791,7 +795,10 @@ slack computed from `p0`):
 | control, jitter 0.1 | 512/120/3,421 | the same | 498/91/3,451, broken 19 |
 
 **With the start rule, on the sets of 5b (small coordinates) and 5f** (added after the fourth review). The entry-only skip
-alone leaves the start class there as it is and breaks no right line. The start rule TOGETHER with it leaves no lost
+alone breaks no right line there and turns every lost and sum-off line of cause 2 right. It leaves the generic rays and
+K x1 exactly as today, but not all of the other start-class lines: on the jitter-1e-9 grid it also turns some of them
+right (lost / off, today and under it: x1 253/330 and 238/258, x100 218/223 and 204/122, x1e3 164/207 and 129/75, x1e4
+616/116 and 67/33; on K x100 one more line than its 6 of cause 2). The start rule TOGETHER with it leaves no lost
 line, no sum off and no far cell on any of these sets, nor on any other dumped set of the job, with ONE exception: the
 control at jitter 0.1, where it loses the same 7 right lines (the in-face lines below). So it is the best combination
 tried and it is still not clean.
