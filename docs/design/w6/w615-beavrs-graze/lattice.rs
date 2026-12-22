@@ -1,0 +1,1005 @@
+// W6-16 LATT: structured (lattice) lines on the mini BEAVRS mesh, the tracker unchanged (ruling F29 item 1e). Appended by
+// `run-lattice.sh` to a copy of `beavrs_graze.rs` (IN THE CLOUD CHECKOUT ONLY), so that `build`, `fan`, `face_geo`, the
+// Moller-Trumbore `mt` and the `Bnd` of that harness are reused. Rows `W616|...`. Env: `W616_MODE` = `survey` | `run`,
+// `W616_SETS` = any of `a,b,c,d`. The sets, seeds, classes and thresholds are those of `docs/design/w6/w616-lattice.md`.
+//
+// Reference: the meshed region is the deck's box (checked: every boundary face vertex lies on a box plane), so the reference
+// chord of a line is its analytic clip with that box. No tracker quantity enters it. It is cross-checked against the fan-triangle
+// crossings of the boundary faces (`Bnd::hits`) on seeded random lines.
+
+mod lattice {
+    use super::*;
+    use sm_mesh_api::{
+        CellShape, ClassSet, Classification, Coords, EdgeTable, FaceCurve, FaceKind, HighOrderCell, MeshDim, MeshSet, SignedFace,
+        TagColumn, TopologyColumns, VertexIx, cell_volume,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const PIN: f64 = 1.25984;
+    /// A grid position is kept when `|c| < half width - MARGIN` (no line on or beside the box faces).
+    const MARGIN: f64 = 0.01;
+    const OFFS9: [f64; 9] = [0.0, 1e-12, -1e-12, 1e-9, -1e-9, 1e-6, -1e-6, 1e-3, -1e-3];
+    const SEED: u64 = 0x6160_0000_0000_0001;
+    /// Harness resolution of the position classes (not a tracker tolerance); decade histograms are printed beside.
+    const NEAR: f64 = 1e-6;
+
+    // ---- the control mesh: the same connectivity, every column made exactly vertical ------------------------------------
+
+    struct Straight<'a> {
+        inner: &'a dyn MeshRead,
+        x: Vec<f64>,
+        y: Vec<f64>,
+        z: Vec<f64>,
+    }
+
+    impl MeshRead for Straight<'_> {
+        fn mesh_id(&self) -> EntityId {
+            self.inner.mesh_id()
+        }
+        fn dim(&self) -> MeshDim {
+            self.inner.dim()
+        }
+        fn count(&self, k: MeshEntityKind) -> usize {
+            self.inner.count(k)
+        }
+        fn id(&self, k: MeshEntityKind, ix: u32) -> EntityId {
+            self.inner.id(k, ix)
+        }
+        fn index_of(&self, id: EntityId) -> Option<u32> {
+            self.inner.index_of(id)
+        }
+        fn coords(&self) -> Coords<'_> {
+            Coords::new(&self.x, &self.y, &self.z)
+        }
+        fn columns(&self) -> TopologyColumns<'_> {
+            self.inner.columns()
+        }
+        fn face_vertices(&self, f: FaceIx) -> &[VertexIx] {
+            self.inner.face_vertices(f)
+        }
+        fn face_left(&self, f: FaceIx) -> CellIx {
+            self.inner.face_left(f)
+        }
+        fn face_right(&self, f: FaceIx) -> Option<CellIx> {
+            self.inner.face_right(f)
+        }
+        fn face_kind(&self, f: FaceIx) -> FaceKind {
+            self.inner.face_kind(f)
+        }
+        fn cell_faces(&self, c: CellIx) -> &[SignedFace] {
+            self.inner.cell_faces(c)
+        }
+        fn cell_shape(&self, c: CellIx) -> CellShape {
+            self.inner.cell_shape(c)
+        }
+        fn cell_corners(&self, c: CellIx) -> Option<&[VertexIx]> {
+            self.inner.cell_corners(c)
+        }
+        fn high_order_cell(&self, c: CellIx) -> Option<&HighOrderCell> {
+            self.inner.high_order_cell(c)
+        }
+        fn face_curve(&self, f: FaceIx) -> Option<FaceCurve<'_>> {
+            self.inner.face_curve(f)
+        }
+        fn cell_parent(&self, c: CellIx) -> Option<CellIx> {
+            self.inner.cell_parent(c)
+        }
+        fn cell_active(&self, c: CellIx) -> bool {
+            self.inner.cell_active(c)
+        }
+        fn classification(&self, k: MeshEntityKind, ix: u32) -> Classification {
+            self.inner.classification(k, ix)
+        }
+        fn classified_on(&self, model: EntityId) -> Option<&ClassSet> {
+            self.inner.classified_on(model)
+        }
+        fn classified_entities(&self) -> &[EntityId] {
+            self.inner.classified_entities()
+        }
+        fn edges(&self) -> Option<&EdgeTable> {
+            self.inner.edges()
+        }
+        fn sets(&self) -> &[MeshSet] {
+            self.inner.sets()
+        }
+        fn tags(&self) -> &[TagColumn] {
+            self.inner.tags()
+        }
+    }
+
+    fn pt(m: &dyn MeshRead, v: usize) -> V3 {
+        let co = m.coords();
+        [co.x[v], co.y[v], co.z[v]]
+    }
+
+    fn find(p: &mut [u32], mut i: u32) -> u32 {
+        while p[i as usize] != i {
+            p[i as usize] = p[p[i as usize] as usize];
+            i = p[i as usize];
+        }
+        i
+    }
+
+    /// Join the two ends of every face edge that changes z (a column edge); every vertex of a column takes the x, y of the
+    /// column's lowest vertex (ties: smallest index). Then every side face has two vertical edges, so it is flat.
+    fn straighten(m: &dyn MeshRead) -> Straight<'_> {
+        let nv = m.count(MeshEntityKind::Vertex);
+        let mut par: Vec<u32> = (0..nv as u32).collect();
+        let (mut joined, mut longest) = (0u64, 0.0f64);
+        for f in 0..m.count(MeshEntityKind::Face) {
+            let l = m.face_vertices(FaceIx::new(f));
+            for i in 0..l.len() {
+                let (a, b) = (l[i].get(), l[(i + 1) % l.len()].get());
+                let (p, q) = (pt(m, a), pt(m, b));
+                if (p[2] - q[2]).abs() > 1e-9 {
+                    joined += 1;
+                    longest = longest.max((p[0] - q[0]).hypot(p[1] - q[1]));
+                    let (ra, rb) = (find(&mut par, a as u32), find(&mut par, b as u32));
+                    if ra != rb {
+                        par[ra.max(rb) as usize] = ra.min(rb);
+                    }
+                }
+            }
+        }
+        let mut base: Vec<u32> = (0..nv as u32).collect();
+        for v in 0..nv as u32 {
+            let r = find(&mut par, v) as usize;
+            let z = pt(m, v as usize)[2];
+            let bz = pt(m, base[r] as usize)[2];
+            if z < bz || (z == bz && v < base[r]) {
+                base[r] = v;
+            }
+        }
+        let co = m.coords();
+        let mut s = Straight { inner: m, x: co.x.to_vec(), y: co.y.to_vec(), z: co.z.to_vec() };
+        let (mut moved, mut far) = (0u64, 0.0f64);
+        for v in 0..nv {
+            let b = base[find(&mut par, v as u32) as usize] as usize;
+            let d = (co.x[v] - co.x[b]).hypot(co.y[v] - co.y[b]);
+            moved += u64::from(d > 0.0);
+            far = far.max(d);
+            s.x[v] = co.x[b];
+            s.y[v] = co.y[b];
+        }
+        println!("W616|control|column edge uses joined {joined}|longest horizontal run of a column edge {longest:.3e}|vertices moved {moved}|largest move {far:.3e}");
+        s
+    }
+
+    // ---- levels, warped faces --------------------------------------------------------------------------------------------
+
+    /// Distinct vertex z, ascending; values closer than 1e-9 are one level.
+    fn levels(m: &dyn MeshRead) -> Vec<f64> {
+        let mut z = m.coords().z.to_vec();
+        z.sort_by(f64::total_cmp);
+        z.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        z
+    }
+
+    fn level_of(lv: &[f64], z: f64) -> usize {
+        let i = lv.partition_point(|l| *l < z - 1e-9);
+        i.min(lv.len() - 1)
+    }
+
+    /// Warp of every face by the tracker's own measure; 0 for a face it treats as planar.
+    fn warps(m: &dyn MeshRead) -> Vec<f64> {
+        (0..m.count(MeshEntityKind::Face))
+            .into_par_iter()
+            .map(|f| face_geo(m, FaceIx::new(f)).filter(nonplanar).map_or(0.0, |g| g.warp))
+            .collect()
+    }
+
+    fn face_box(m: &dyn MeshRead, f: usize) -> (V3, V3) {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for v in m.face_vertices(FaceIx::new(f)) {
+            let p = pt(m, v.get());
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        (lo, hi)
+    }
+
+    // ---- a uniform grid over boxes, queried by a box -----------------------------------------------------------------------
+
+    const NG: [usize; 3] = [64, 64, 92];
+
+    struct Grid {
+        lo: V3,
+        inv: V3,
+        off: Vec<usize>,
+        items: Vec<u32>,
+    }
+
+    impl Grid {
+        fn range(&self, k: usize, a: f64, b: f64) -> (usize, usize) {
+            let f = |x: f64| (((x - self.lo[k]) * self.inv[k]).floor().max(0.0) as usize).min(NG[k] - 1);
+            (f(a), f(b))
+        }
+
+        fn cells(&self, lo: V3, hi: V3, f: &mut impl FnMut(usize)) {
+            let (x, y, z) = (self.range(0, lo[0], hi[0]), self.range(1, lo[1], hi[1]), self.range(2, lo[2], hi[2]));
+            for i in x.0..=x.1 {
+                for j in y.0..=y.1 {
+                    for k in z.0..=z.1 {
+                        f((i * NG[1] + j) * NG[2] + k);
+                    }
+                }
+            }
+        }
+
+        fn new(lo: V3, hi: V3, boxes: &[(u32, V3, V3)]) -> Self {
+            let inv = [0, 1, 2].map(|k| NG[k] as f64 / (hi[k] - lo[k]));
+            let mut g = Grid { lo, inv, off: vec![0; NG[0] * NG[1] * NG[2] + 1], items: Vec::new() };
+            let mut count = vec![0usize; g.off.len()];
+            for (_, a, b) in boxes {
+                g.cells(*a, *b, &mut |c| count[c + 1] += 1);
+            }
+            for i in 1..count.len() {
+                count[i] += count[i - 1];
+            }
+            g.off = count.clone();
+            let mut items = vec![0u32; *count.last().unwrap_or(&0)];
+            for (id, a, b) in boxes {
+                g.cells(*a, *b, &mut |c| {
+                    items[count[c]] = *id;
+                    count[c] += 1;
+                });
+            }
+            g.items = items;
+            g
+        }
+
+        fn at(&self, c: usize) -> &[u32] {
+            &self.items[self.off[c]..self.off[c + 1]]
+        }
+    }
+
+    /// Does the segment `o + t d`, `t` in `[t0, t1]`, meet the box of a cell that has a non-planar face? Slab tests over the
+    /// boxes of the grid bins the segment passes (marched in slices of one bin along its largest component). No tracker.
+    struct Warped {
+        grid: Grid,
+        boxes: Vec<(V3, V3)>,
+    }
+
+    impl Warped {
+        fn new(m: &dyn MeshRead, warp: &[f64], lo: V3, hi: V3) -> Self {
+            let mut boxes: Vec<(u32, V3, V3)> = Vec::new();
+            for c in 0..m.count(MeshEntityKind::Cell) {
+                let faces = m.cell_faces(CellIx::new(c));
+                if !faces.iter().any(|s| warp[s.face().get()] > 0.0) {
+                    continue;
+                }
+                let (mut a, mut b) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for s in faces.iter() {
+                    let (p, q) = face_box(m, s.face().get());
+                    for k in 0..3 {
+                        a[k] = a[k].min(p[k] - 1e-9);
+                        b[k] = b[k].max(q[k] + 1e-9);
+                    }
+                }
+                boxes.push((boxes.len() as u32, a, b));
+            }
+            println!("W616|warped cells|{} of {}", boxes.len(), m.count(MeshEntityKind::Cell));
+            let grid = Grid::new(lo, hi, &boxes);
+            Warped { grid, boxes: boxes.into_iter().map(|(_, a, b)| (a, b)).collect() }
+        }
+
+        fn meets(&self, o: V3, d: V3, t0: f64, t1: f64) -> bool {
+            let k = (0..3).max_by(|&a, &b| d[a].abs().total_cmp(&d[b].abs())).unwrap_or(0);
+            let width = 1.0 / self.grid.inv[k];
+            let n = (((t1 - t0) * d[k].abs() / width).ceil() as usize).max(1);
+            let dt = (t1 - t0) / n as f64;
+            let mut hit = false;
+            for s in 0..n {
+                let (a, b) = (add(o, d, t0 + dt * s as f64), add(o, d, t0 + dt * (s + 1) as f64));
+                let lo = [0, 1, 2].map(|j| a[j].min(b[j]));
+                let hi = [0, 1, 2].map(|j| a[j].max(b[j]));
+                self.grid.cells(lo, hi, &mut |c| {
+                    if !hit {
+                        hit = self.grid.at(c).iter().any(|&i| slab(self.boxes[i as usize], o, d, t0, t1));
+                    }
+                });
+                if hit {
+                    return true;
+                }
+            }
+            false
+        }
+    }
+
+    fn slab((lo, hi): (V3, V3), o: V3, d: V3, mut t0: f64, mut t1: f64) -> bool {
+        for k in 0..3 {
+            if d[k] == 0.0 {
+                if o[k] < lo[k] || o[k] > hi[k] {
+                    return false;
+                }
+            } else {
+                let (a, b) = ((lo[k] - o[k]) / d[k], (hi[k] - o[k]) / d[k]);
+                t0 = t0.max(a.min(b));
+                t1 = t1.min(a.max(b));
+            }
+        }
+        t0 <= t1
+    }
+
+    /// Analytic clip of the line with the box.
+    fn clip(lo: V3, hi: V3, o: V3, d: V3) -> Option<(f64, f64)> {
+        let (mut t0, mut t1) = (f64::NEG_INFINITY, f64::INFINITY);
+        for k in 0..3 {
+            if d[k] == 0.0 {
+                if o[k] <= lo[k] || o[k] >= hi[k] {
+                    return None;
+                }
+            } else {
+                let (a, b) = ((lo[k] - o[k]) / d[k], (hi[k] - o[k]) / d[k]);
+                t0 = t0.max(a.min(b));
+                t1 = t1.min(a.max(b));
+            }
+        }
+        (t1 - t0 > 1e-9).then_some((t0, t1))
+    }
+
+    // ---- tracing ----------------------------------------------------------------------------------------------------------
+
+    struct Out {
+        sum: f64,
+        steps: usize,
+        zero_pairs: usize,
+        /// `None`: the trace ran to the boundary.
+        lost: Option<String>,
+        /// Lost before the first step (the start was not located).
+        at_start: bool,
+        last_cell: Option<usize>,
+    }
+
+    /// As `trace` of the grazing harness (same end rules, same cap of 100,000 steps), keeping why and where a ray was lost.
+    fn run_trace(t: &MeshTracker, p0: V3, d: V3, sc: &mut Scratch) -> Out {
+        let mut r = Out { sum: 0.0, steps: 0, zero_pairs: 0, lost: None, at_start: false, last_cell: None };
+        let st = t.init_state(Point3::new(p0[0], p0[1], p0[2]), Vector3::new(d[0], d[1], d[2]), None, sc);
+        let mut st = match st {
+            Ok(st) if !st.cell.is_none() => st,
+            Ok(_) => {
+                r.lost = Some("start: no cell".into());
+                r.at_start = true;
+                return r;
+            }
+            Err(e) => {
+                let s = format!("start: {e:?}");
+                r.lost = Some(s.split([' ', '(', '{']).take(2).collect::<Vec<_>>().join(" "));
+                r.at_start = true;
+                return r;
+            }
+        };
+        let mut prev_zero = false;
+        for _ in 0..100_000 {
+            let s = match t.step(&mut st, f64::INFINITY, sc) {
+                Ok(s) => s,
+                Err(_) => {
+                    r.lost = Some("step error".into());
+                    return r;
+                }
+            };
+            r.last_cell = Some(s.cell.0 as usize);
+            r.sum += s.dist;
+            r.steps += 1;
+            let z = s.dist == 0.0;
+            r.zero_pairs += usize::from(z && prev_zero);
+            prev_zero = z;
+            match s.end {
+                StepEnd::Lost(l) => {
+                    r.lost = Some(format!("{:?}", l.cause));
+                    return r;
+                }
+                StepEnd::RegionBoundary { .. } if st.cell.is_none() => return r,
+                StepEnd::Boundary { action: FaceAction::Reflect | FaceAction::Wrap { .. }, .. } => {}
+                StepEnd::Boundary { .. } => return r,
+                _ => {}
+            }
+        }
+        r.lost = Some("step cap 100000".into());
+        r
+    }
+
+    // ---- where a ray was lost --------------------------------------------------------------------------------------------
+
+    fn dist_seg(p: V3, a: V3, b: V3) -> f64 {
+        let ab = sub(b, a);
+        let t = (dot(sub(p, a), ab) / dot(ab, ab)).clamp(0.0, 1.0);
+        let e = sub(p, add(a, ab, t));
+        dot(e, e).sqrt()
+    }
+
+    struct Mesh16<'a> {
+        m: &'a dyn MeshRead,
+        t: MeshTracker,
+        warp: Vec<f64>,
+        faces: Grid,
+        lo: V3,
+        hi: V3,
+        big: f64,
+    }
+
+    /// Nearest vertex, edge, non-planar face and planar face within `R` of `p` (infinite when none), and the warp of the
+    /// nearest non-planar face.
+    fn near(cx: &Mesh16, p: V3) -> ([f64; 4], f64) {
+        const R: f64 = 1e-3;
+        let mut ids: Vec<u32> = Vec::new();
+        cx.faces.cells(p.map(|x| x - R), p.map(|x| x + R), &mut |c| ids.extend_from_slice(cx.faces.at(c)));
+        ids.sort_unstable();
+        ids.dedup();
+        let mut d = [f64::INFINITY; 4];
+        let mut w = 0.0;
+        for f in ids {
+            let l = loop_pts(cx.m, FaceIx::new(f as usize));
+            let (lo, hi) = face_box(cx.m, f as usize);
+            if (0..3).any(|k| p[k] < lo[k] - R || p[k] > hi[k] + R) {
+                continue;
+            }
+            for i in 0..l.len() {
+                let e = sub(p, l[i]);
+                d[0] = d[0].min(dot(e, e).sqrt());
+                d[1] = d[1].min(dist_seg(p, l[i], l[(i + 1) % l.len()]));
+            }
+            let df = fan(&l).iter().map(|t| dist_tri(p, t)).fold(f64::INFINITY, f64::min);
+            if cx.warp[f as usize] > 0.0 {
+                if df < d[2] {
+                    d[2] = df;
+                    w = cx.warp[f as usize];
+                }
+            } else {
+                d[3] = d[3].min(df);
+            }
+        }
+        for x in &mut d {
+            if *x > R {
+                *x = f64::INFINITY;
+            }
+        }
+        (d, w)
+    }
+
+    fn class_of(d: [f64; 4]) -> &'static str {
+        if d[0] <= NEAR {
+            "vertex"
+        } else if d[1] <= NEAR {
+            "edge"
+        } else if d[2] <= NEAR {
+            "warped face"
+        } else if d[3] <= NEAR {
+            "flat face"
+        } else {
+            "off all faces"
+        }
+    }
+
+    fn dec(x: f64) -> String {
+        if x == 0.0 {
+            "0".into()
+        } else if x.is_finite() {
+            format!("1e{}", x.log10().floor() as i32)
+        } else {
+            "far".into()
+        }
+    }
+
+    // ---- counters ---------------------------------------------------------------------------------------------------------
+
+    /// Counters of one (set, offset). `flat_*`: the same counts for the lines that meet no box of a cell with a non-planar face.
+    #[derive(Default)]
+    struct Row {
+        rays: u64,
+        lost: u64,
+        at_start: u64,
+        zero: u64,
+        sum: u64,
+        flat_rays: u64,
+        flat_lost: u64,
+        flat_zero: u64,
+        flat_sum: u64,
+        /// Histograms of the lost rays: key "what|value".
+        hist: BTreeMap<String, u64>,
+        first: BTreeMap<&'static str, String>,
+    }
+
+    impl Row {
+        fn merge(&mut self, o: Row) {
+            self.rays += o.rays;
+            self.lost += o.lost;
+            self.at_start += o.at_start;
+            self.zero += o.zero;
+            self.sum += o.sum;
+            self.flat_rays += o.flat_rays;
+            self.flat_lost += o.flat_lost;
+            self.flat_zero += o.flat_zero;
+            self.flat_sum += o.flat_sum;
+            for (k, v) in o.hist {
+                *self.hist.entry(k).or_default() += v;
+            }
+            for (k, v) in o.first {
+                self.first.entry(k).or_insert(v);
+            }
+        }
+    }
+
+    /// One line of a set: `o + t d`, the offset index and the row key.
+    #[derive(Clone, Copy)]
+    struct Line {
+        key: u32,
+        o: V3,
+        d: V3,
+    }
+
+    struct Set {
+        keys: Vec<String>,
+        lines: Vec<Line>,
+    }
+
+    impl Set {
+        fn new() -> Self {
+            Set { keys: Vec::new(), lines: Vec::new() }
+        }
+        fn key(&mut self, k: String) -> u32 {
+            if let Some(i) = self.keys.iter().position(|x| *x == k) {
+                return i as u32;
+            }
+            self.keys.push(k);
+            (self.keys.len() - 1) as u32
+        }
+    }
+
+    /// Both senses of one line: from the entry of the box along `d`, and from the exit along `-d`.
+    fn one_line(cx: &Mesh16, warped: &Warped, l: &Line, row: &mut Row, sc: &mut Scratch) {
+        let Some((a, b)) = clip(cx.lo, cx.hi, l.o, l.d) else {
+            *row.hist.entry("excluded|no interval in the box".into()).or_default() += 1;
+            return;
+        };
+        let flat = !warped.meets(l.o, l.d, a, b);
+        let mut ends = [add(l.o, l.d, a), add(l.o, l.d, b)];
+        for (e, p) in ends.iter_mut().enumerate() {
+            // The entry and exit points lie exactly on the box plane they were clipped by.
+            for k in 0..3 {
+                if l.d[k] != 0.0 {
+                    let t = if e == 0 { a } else { b };
+                    if t == (cx.lo[k] - l.o[k]) / l.d[k] {
+                        p[k] = cx.lo[k];
+                    } else if t == (cx.hi[k] - l.o[k]) / l.d[k] {
+                        p[k] = cx.hi[k];
+                    }
+                }
+            }
+        }
+        for (p0, d) in [(ends[0], l.d), (ends[1], neg(l.d))] {
+            let r = run_trace(&cx.t, p0, d, sc);
+            row.rays += 1;
+            row.flat_rays += u64::from(flat);
+            let what = |extra: String| format!("start {p0:?} dir {d:?} | reference chord {:.17e} | steps {} | {extra}", b - a, r.steps);
+            if r.zero_pairs > 0 {
+                row.zero += 1;
+                row.flat_zero += u64::from(flat);
+                row.first.entry("zero").or_insert_with(|| what(format!("{} pairs of zero-length steps", r.zero_pairs)));
+            }
+            if let Some(cause) = &r.lost {
+                row.lost += 1;
+                row.flat_lost += u64::from(flat);
+                row.at_start += u64::from(r.at_start);
+                let p = add(p0, d, r.sum);
+                let (dist, w) = near(cx, p);
+                let class = class_of(dist);
+                let cw = r.last_cell.map_or(0.0, |c| {
+                    cx.m.cell_faces(CellIx::new(c)).iter().map(|s| cx.warp[s.face().get()]).fold(0.0, f64::max)
+                });
+                let cellw = if r.last_cell.is_none() { "no cell".into() } else if cw == 0.0 { "flat cell".to_owned() } else { dec(cw) };
+                for k in [
+                    format!("class|{class}"),
+                    format!("cause|{cause}"),
+                    format!("cause by class|{cause} / {class}"),
+                    format!("warp of the last cell|{cellw}"),
+                    format!("distance to nearest edge|{}", dec(dist[1])),
+                    format!("warp of the nearest warped face within 1e-3|{}", if w > 0.0 { dec(w) } else { "none".into() }),
+                ] {
+                    *row.hist.entry(k).or_default() += 1;
+                }
+                row.first.entry("lost").or_insert_with(|| {
+                    what(format!(
+                        "{cause} after sum {:.17e} at {p:?} | class {class} | distance to vertex {:.3e} edge {:.3e} warped face {:.3e} (warp {w:.3e}) flat face {:.3e} | warp of the last cell {cw:.3e}",
+                        r.sum, dist[0], dist[1], dist[2], dist[3]
+                    ))
+                });
+                continue;
+            }
+            if (r.sum - (b - a)).abs() > 256.0 * (r.steps as f64 + 1.0) * EPS * cx.big {
+                row.sum += 1;
+                row.flat_sum += u64::from(flat);
+                row.first.entry("sum").or_insert_with(|| what(format!("sum {:.17e} error {:.3e}", r.sum, (r.sum - (b - a)).abs())));
+            }
+        }
+    }
+
+    fn run_lines(cx: &Mesh16, warped: &Warped, mesh: &str, name: &str, set: &Set, t0: Instant) {
+        let parts: Vec<BTreeMap<u32, Row>> = set
+            .lines
+            .par_chunks(64)
+            .map_init(Scratch::new, |sc, ch| {
+                let mut rows: BTreeMap<u32, Row> = BTreeMap::new();
+                for l in ch {
+                    one_line(cx, warped, l, rows.entry(l.key).or_default(), sc);
+                }
+                rows
+            })
+            .collect();
+        let mut rows: BTreeMap<u32, Row> = BTreeMap::new();
+        for p in parts {
+            for (k, v) in p {
+                rows.entry(k).or_default().merge(v);
+            }
+        }
+        for (k, r) in &rows {
+            let key = &set.keys[*k as usize];
+            println!(
+                "W616|{mesh}|{name}|{key}|rays {}|lost {}|lost at start {}|zero {}|sum {}|flat part rays {}|flat lost {}|flat zero {}|flat sum {}",
+                r.rays, r.lost, r.at_start, r.zero, r.sum, r.flat_rays, r.flat_lost, r.flat_zero, r.flat_sum
+            );
+            for (h, v) in &r.hist {
+                println!("W616|{mesh}|{name}|{key}|hist|{h}|{v}");
+            }
+            for (h, v) in &r.first {
+                println!("W616|{mesh}|{name}|{key}|first {h}|{v}");
+            }
+        }
+        stamp(&format!("{mesh} {name}"), t0);
+    }
+
+    // ---- the sets ---------------------------------------------------------------------------------------------------------
+
+    /// `j h` for every integer `j` with `|j h| < half - MARGIN`.
+    fn grid(h: f64, half: f64) -> Vec<f64> {
+        let n = (half / h).ceil() as i64 + 1;
+        (-n..=n).map(|j| j as f64 * h).filter(|c| c.abs() < half - MARGIN).collect()
+    }
+
+    const PITCHES: [(&str, f64); 6] =
+        [("P/2", PIN / 2.0), ("P/4", PIN / 4.0), ("P/8", PIN / 8.0), ("P/16", PIN / 16.0), ("P/64", PIN / 64.0), ("0.1", 0.1)];
+
+    /// (a) lines parallel to each axis, from the lower face of the box.
+    fn set_a(lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        let za: Vec<f64> = (1..64).map(|j| hi[2] * f64::from(j) / 64.0).collect();
+        for axis in [2usize, 0, 1] {
+            for (pn, h) in PITCHES {
+                for off in OFFS9 {
+                    let k = s.key(format!("axis {}|pitch {pn}|offset {off:+e}", ["x", "y", "z"][axis]));
+                    let mut d = [0.0; 3];
+                    d[axis] = 1.0;
+                    let across = grid(h, hi[0]);
+                    if axis == 2 {
+                        for &x in &across {
+                            for &y in &across {
+                                s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d });
+                            }
+                        }
+                    } else {
+                        for &c in &across {
+                            for &z in &za {
+                                let mut o = [lo[0], lo[1], z + off];
+                                o[1 - axis] = c + off;
+                                s.lines.push(Line { key: k, o, d });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// The cyclic-tracking laydown of one azimuthal angle in the square of the box: start points and directions (both mirrors).
+    fn cyclic(lo: V3, hi: V3, n: usize, spacing: f64) -> Vec<([f64; 2], [f64; 2])> {
+        let w = hi[0] - lo[0];
+        let mut out = Vec::new();
+        for j in 0..2 * n {
+            let phi = (j as f64 + 0.5) * std::f64::consts::PI / (4.0 * n as f64);
+            let nx = (w / spacing * phi.sin()) as usize + 1;
+            let ny = (w / spacing * phi.cos()) as usize + 1;
+            let eff = (nx as f64 / ny as f64).atan();
+            let (s, c) = eff.sin_cos();
+            for mirror in [false, true] {
+                let (dx, x0) = if mirror { (-c, hi[0]) } else { (c, lo[0]) };
+                for i in 0..nx {
+                    out.push(([lo[0] + (i as f64 + 0.5) * w / nx as f64, lo[1]], [dx, s]));
+                }
+                for i in 0..ny {
+                    out.push(([x0, lo[1] + (i as f64 + 0.5) * w / ny as f64], [dx, s]));
+                }
+            }
+        }
+        out
+    }
+
+    /// (b) characteristic rays: n angles per octant, spacing 0.05, four polar angles, 16 seeded heights.
+    fn set_b(lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        let mut rng = SplitMix64(SEED);
+        let zs: Vec<f64> = (0..16).map(|_| 1.0 + (rng.unit() * 0.5 + 0.5) * (hi[2] - 2.0)).collect();
+        println!("W616|set b|seeded heights|{zs:?}");
+        let polar: [(&str, f64); 4] = [("horizontal", 1.0), ("sin 0.932954", 0.932954), ("sin 0.537707", 0.537707), ("sin 0.166648", 0.166648)];
+        for n in [4usize, 8, 16, 32] {
+            let tracks = cyclic(lo, hi, n, 0.05);
+            for (pn, st) in polar {
+                let k = s.key(format!("{n} angles per octant|polar {pn}"));
+                let ct = if st == 1.0 { 0.0 } else { (1.0 - st * st).sqrt() };
+                for &z in &zs {
+                    for &(p, d) in &tracks {
+                        s.lines.push(Line { key: k, o: [p[0], p[1], z], d: [d[0] * st, d[1] * st, ct] });
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// (c) exactly vertical lines through the vertices, cap face centres, edge midpoints and side face centres of one layer
+    /// of THIS mesh.
+    fn set_c(m: &dyn MeshRead, lv: &[f64], picks: [(&str, usize); 2], lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        for (ln, l) in picks {
+            let mut sub_sets: [(&str, BTreeSet<[u64; 2]>); 4] =
+                [("vertex", BTreeSet::new()), ("cap face centre", BTreeSet::new()), ("edge midpoint", BTreeSet::new()), ("side face centre", BTreeSet::new())];
+            let bits = |p: V3| [p[0].to_bits(), p[1].to_bits()];
+            for v in 0..m.count(MeshEntityKind::Vertex) {
+                let p = pt(m, v);
+                if level_of(lv, p[2]) == l {
+                    sub_sets[0].1.insert(bits(p));
+                }
+            }
+            for f in 0..m.count(MeshEntityKind::Face) {
+                let q = loop_pts(m, FaceIx::new(f));
+                let at: Vec<usize> = q.iter().map(|p| level_of(lv, p[2])).collect();
+                let n = q.len() as f64;
+                let c = q.iter().fold([0.0; 3], |a, p| add(a, *p, 1.0 / n));
+                if at.iter().all(|&k| k == l) {
+                    sub_sets[1].1.insert(bits(c));
+                    for i in 0..q.len() {
+                        let (a, b) = (q[i], q[(i + 1) % q.len()]);
+                        // Order the ends, so that the midpoint of a shared edge is one bit pattern.
+                        let (a, b) = if bits(a) <= bits(b) { (a, b) } else { (b, a) };
+                        sub_sets[2].1.insert(bits([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, 0.0]));
+                    }
+                } else if at.iter().all(|&k| k == l || k == l + 1) && at.contains(&l) {
+                    sub_sets[3].1.insert(bits(c));
+                }
+            }
+            for (sn, set) in &sub_sets {
+                for off in OFFS9 {
+                    let k = s.key(format!("layer {ln}|{sn}|offset {off:+e}"));
+                    let mut out = 0u64;
+                    for b in set {
+                        let (x, y) = (f64::from_bits(b[0]), f64::from_bits(b[1]));
+                        if x.abs() >= hi[0] - MARGIN || y.abs() >= hi[1] - MARGIN {
+                            out += 1;
+                            continue;
+                        }
+                        s.lines.push(Line { key: k, o: [x + off, y + off, lo[2]], d: [0.0, 0.0, 1.0] });
+                    }
+                    if off == 0.0 {
+                        println!("W616|set c|layer {ln} (z {:.6})|{sn}|points {}|on or beside the box faces, not used {out}", lv[l], set.len());
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// (d) lines lying in every interior axial plane of the mesh, and shifted off it.
+    fn set_d(lv: &[f64], lo: V3, hi: V3) -> Set {
+        let mut s = Set::new();
+        let across = grid(PIN / 8.0, hi[0]);
+        let tracks = cyclic(lo, hi, 4, 0.2);
+        println!("W616|set d|interior planes {}|axis positions {}|cyclic tracks per plane {}", lv.len() - 2, across.len(), tracks.len());
+        for off in OFFS9 {
+            let kx = s.key(format!("axis x and y|offset {off:+e}"));
+            let kc = s.key(format!("4 angles per octant|offset {off:+e}"));
+            for &z0 in &lv[1..lv.len() - 1] {
+                let z = z0 + off;
+                for &c in &across {
+                    s.lines.push(Line { key: kx, o: [lo[0], c, z], d: [1.0, 0.0, 0.0] });
+                    s.lines.push(Line { key: kx, o: [c, lo[1], z], d: [0.0, 1.0, 0.0] });
+                }
+                for &(p, d) in &tracks {
+                    s.lines.push(Line { key: kc, o: [p[0], p[1], z], d: [d[0], d[1], 0.0] });
+                }
+            }
+        }
+        s
+    }
+
+    // ---- the run ----------------------------------------------------------------------------------------------------------
+
+    fn bbox(m: &dyn MeshRead) -> (V3, V3) {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for v in 0..m.count(MeshEntityKind::Vertex) {
+            let p = pt(m, v);
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        (lo, hi)
+    }
+
+    /// Box check, volumes, tracker build, face grid. The analytic reference is compared with the boundary fan triangles.
+    fn prepare<'a>(m: &'a dyn MeshRead, name: &str, t0: Instant) -> Mesh16<'a> {
+        let (lo, hi) = bbox(m);
+        let big = (0..3).map(|k| lo[k].abs().max(hi[k].abs())).fold(0.0, f64::max);
+        let nf = m.count(MeshEntityKind::Face);
+        let mut bnd = Bnd { lo: Vec::new(), hi: Vec::new(), tris: Vec::new() };
+        let mut off_box = 0u64;
+        for f in 0..nf {
+            if m.face_right(FaceIx::new(f)).is_none() {
+                let l = loop_pts(m, FaceIx::new(f));
+                let (a, b) = face_box(m, f);
+                off_box += u64::from(!(0..3).any(|k| a[k] == b[k] && (a[k] == lo[k] || a[k] == hi[k])));
+                bnd.lo.push(a);
+                bnd.hi.push(b);
+                bnd.tris.push(fan(&l));
+            }
+        }
+        let vols: Vec<f64> = (0..m.count(MeshEntityKind::Cell)).into_par_iter().map(|c| cell_volume(m, CellIx::new(c))).collect();
+        let box_volume = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
+        println!(
+            "W616|{name}|box {lo:?} {hi:?}|boundary faces {}|boundary faces not exactly in a box plane {off_box}|cells with volume not positive {}|total volume over box volume minus 1 {:.3e}",
+            bnd.lo.len(),
+            vols.iter().filter(|v| **v <= 0.0).count(),
+            vols.iter().sum::<f64>() / box_volume - 1.0
+        );
+        let mut rng = SplitMix64(SEED ^ 0xbeef);
+        let mut lines = Vec::new();
+        while lines.len() < 2000 {
+            let o = [0, 1, 2].map(|k| lo[k] + (rng.unit() * 0.5 + 0.5) * (hi[k] - lo[k]));
+            let d = unit([rng.unit(), rng.unit(), rng.unit()]);
+            lines.push((o, d));
+        }
+        let worst = lines
+            .par_iter()
+            .map(|&(o, d)| {
+                let h = bnd.hits(o, d);
+                match (clip(lo, hi, o, d), h.len()) {
+                    (Some((a, b)), 2) => (h[0] - a).abs().max((h[1] - b).abs()),
+                    _ => f64::INFINITY,
+                }
+            })
+            .reduce(|| 0.0, f64::max);
+        println!("W616|{name}|analytic box reference against the boundary fan triangles, 2000 seeded lines|largest difference of a crossing {worst:.3e}");
+        let t = build(m);
+        println!("W616|{name}|tracker|cells {}|faceted (non-planar) faces {}|convex cells {}", t.info().cells, t.info().faceted_faces, t.info().convex_cells);
+        let boxes: Vec<(u32, V3, V3)> = (0..nf)
+            .map(|f| {
+                let (a, b) = face_box(m, f);
+                (f as u32, a, b)
+            })
+            .collect();
+        let faces = Grid::new(lo, hi, &boxes);
+        let warp = warps(m);
+        stamp(&format!("prepare {name}"), t0);
+        Mesh16 { m, t, warp, faces, lo, hi, big }
+    }
+
+    /// The layer whose faces (both levels) include the most non-planar faces: the lowest such.
+    fn warped_layer(m: &dyn MeshRead, lv: &[f64], warp: &[f64]) -> (usize, Vec<usize>) {
+        let mut per = vec![0usize; lv.len()];
+        for f in 0..m.count(MeshEntityKind::Face) {
+            if warp[f] > 0.0 {
+                per[level_of(lv, face_box(m, f).0[2])] += 1;
+            }
+        }
+        let best = (0..per.len()).max_by(|&a, &b| per[a].cmp(&per[b]).then(b.cmp(&a))).unwrap_or(0);
+        (best, per)
+    }
+
+    fn survey(m: &dyn MeshRead, lv: &[f64], per: &[usize]) {
+        println!("W616|survey|vertex levels {}", lv.len());
+        let mut n = vec![0usize; lv.len()];
+        for z in m.coords().z {
+            n[level_of(lv, *z)] += 1;
+        }
+        for k in 0..lv.len() {
+            println!("W616|survey|level {k}|z {:.9}|vertices {}|non-planar faces whose lowest vertex is here {}", lv[k], n[k], per[k]);
+        }
+        let warp = warps(m);
+        let mut pins: BTreeMap<(i32, i32), (usize, usize)> = BTreeMap::new();
+        for f in 0..m.count(MeshEntityKind::Face) {
+            let (a, b) = face_box(m, f);
+            let pin = |k: usize| (((a[k] + b[k]) * 0.5) / PIN).round() as i32;
+            let e = pins.entry((pin(0), pin(1))).or_default();
+            e.0 += 1;
+            e.1 += usize::from(warp[f] > 0.0);
+        }
+        for (p, (all, np)) in pins {
+            println!("W616|survey|pin {p:?}|faces {all}|non-planar {np}");
+        }
+        // How exactly the deck's positions are met by vertex coordinates.
+        for axis in [0usize, 1] {
+            let mut c = if axis == 0 { m.coords().x.to_vec() } else { m.coords().y.to_vec() };
+            c.sort_by(f64::total_cmp);
+            c.dedup();
+            let near = |v: f64| {
+                let i = c.partition_point(|x| *x < v);
+                [i.checked_sub(1), Some(i)].into_iter().flatten().filter_map(|i| c.get(i)).map(|x| (x - v).abs()).fold(f64::INFINITY, f64::min)
+            };
+            for (name, v) in [("pin centre 0", 0.0), ("pin centre P", PIN), ("pin boundary P/2", PIN / 2.0), ("pin boundary -P/2", -PIN / 2.0), ("grid wall 0.61015", 0.61015)] {
+                println!("W616|survey|{}|{name}|distance to the nearest vertex coordinate {:.3e}", ["x", "y"][axis], near(v));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn w616_lattice() {
+        let t0 = Instant::now();
+        let mode = std::env::var("W616_MODE").unwrap_or_else(|_| "survey".into());
+        let sets = std::env::var("W616_SETS").unwrap_or_else(|_| "a,b,c,d".into());
+        let has = |s: &str| sets.split(',').any(|x| x == s);
+        let body = format!("{SIZING}let au = mesh.auto(strategy: \"prism\")\n");
+        let mut s = imported(&mini());
+        let v = script(
+            &mut s,
+            &format!("{body}let pl = mesh.plan(targets: all volumes)\nlet m = mesh.run(targets: all volumes)\nprint \"mesh\", m.mesh[0]\n{CYL}for f in cyl {{\n  print \"cyl\", f\n}}\n"),
+        );
+        let out = v["output"].as_str().unwrap_or_default().to_owned();
+        let id: EntityId = lines(&out, "mesh").next().unwrap_or("").parse().unwrap_or_else(|_| panic!("mesh id"));
+        let cyl: Vec<String> = lines(&out, "cyl").map(str::to_owned).collect();
+        stamp("mesh.run", t0);
+        if mode == "survey" {
+            let st = s.workspace().state();
+            let m = st.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
+            println!("W616|survey|before preserve_volume|faceted faces {}", build(m).info().faceted_faces);
+        }
+        s.call(Request::Apply { op: "mesh.preserve_volume".into(), params: serde_json::json!({"mesh": id.to_string(), "surfaces": cyl}), version: None })
+            .unwrap_or_else(|e| panic!("preserve: {e} {}", e.data));
+        stamp("preserve_volume", t0);
+        let st = s.workspace().state();
+        let m = st.layer::<MeshLayer>().expect("meshes").get(id).expect("mesh").mesh();
+        let lv = levels(m);
+        let warped_faces = warps(m);
+        let (lw, per) = warped_layer(m, &lv, &warped_faces);
+        println!("W616|layers|bottom level 0 (z {:.6})|most warped layer {lw} (z {:.6} to {:.6}) with {} non-planar faces", lv[0], lv[lw], lv[(lw + 1).min(lv.len() - 1)], per[lw]);
+        let straight = straighten(m);
+        if mode == "survey" {
+            survey(m, &lv, &per);
+            let c = prepare(&straight, "straight", t0);
+            println!("W616|survey|straight mesh non-planar faces {}", c.warp.iter().filter(|w| **w > 0.0).count());
+        }
+        let cx = prepare(m, "mesh", t0);
+        let warped = Warped::new(m, &cx.warp, cx.lo, cx.hi);
+        if mode == "survey" {
+            // How many lines of each set stay in the flat part (no tracing).
+            for (name, set) in [("a", set_a(cx.lo, cx.hi)), ("b", set_b(cx.lo, cx.hi)), ("c", set_c(m, &lv, [("bottom", 0), ("warped", lw)], cx.lo, cx.hi)), ("d", set_d(&lv, cx.lo, cx.hi))] {
+                let flat = set
+                    .lines
+                    .par_iter()
+                    .filter(|l| clip(cx.lo, cx.hi, l.o, l.d).is_some_and(|(a, b)| !warped.meets(l.o, l.d, a, b)))
+                    .count();
+                println!("W616|survey|set {name}|lines {}|in the flat part {flat}", set.lines.len());
+                stamp(&format!("survey set {name}"), t0);
+            }
+            return;
+        }
+        let control = prepare(&straight, "straight", t0);
+        let none = Warped { grid: Grid::new(control.lo, control.hi, &[]), boxes: Vec::new() };
+        let meshes: [(&str, &Mesh16, &Warped, &dyn MeshRead); 2] = [("mesh", &cx, &warped, m), ("straight", &control, &none, &straight)];
+        for (mesh, c, w, mm) in meshes {
+            if has("a") {
+                run_lines(c, w, mesh, "a", &set_a(cx.lo, cx.hi), t0);
+            }
+            if has("b") {
+                run_lines(c, w, mesh, "b", &set_b(cx.lo, cx.hi), t0);
+            }
+            if has("c") {
+                run_lines(c, w, mesh, "c", &set_c(mm, &lv, [("bottom", 0), ("warped", lw)], cx.lo, cx.hi), t0);
+            }
+            if has("d") {
+                run_lines(c, w, mesh, "d", &set_d(&lv, cx.lo, cx.hi), t0);
+            }
+        }
+    }
+}
