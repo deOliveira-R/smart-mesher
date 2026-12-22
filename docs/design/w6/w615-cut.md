@@ -26,8 +26,9 @@ Review rounds 1 and 2 restated items 1 to 3: the first version had not aimed a s
    What the cut does is MAKE a cell with such vertices out of every cut cell: it adds the failure class to cells where it did not exist. That is a cost of the idea, and it is not zero.
 4. **What the cut does not fix, and what it makes worse.** Lines through the middle of a cut cell near an edge (item 1); zero-length step pairs go up (g family: 794 / 762 / 814 against 88 / 89 / 101 lines on the slanted block, 111,347 against 8,809 on the mini mesh; the accept, probe and rv set: 201 against 152, and 79,648 against 18,957 on the mini mesh; a line through a vertex crosses several pieces at a point;
    the Kuhn control has 52 percent of its g lines in this class, the cut 25 percent); the bisector 1e-6 kind of 1.3; and on the mini mesh chord sums off up to 7.3e-4 (section 2.4). Sequence comparisons against the reference are noisy on the mini mesh and not discriminating (section 2.3).
-5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: 1.016 times (median of 5 interleaved rounds, c3-standard-8, job `20261221-222204-w615-protob-time`), inside the spread of about 4 percent.
-6. A real change is feasible inside the tracker build; it touches the state and therefore the C ABI (section 4). It would not make the grazing gate green by itself: the remaining near-edge failures need their own rule, as they do on any tet mesh,
+5. Cost: see section 3. Steps 1.99 times, tracker memory 1.68 times, cells 1.86 times; time per ray: 1.016 times (median of 5 interleaved rounds, c3-standard-8, job `20261221-222204-w615-protob-time`), inside the spread of about 4 percent; a second job, `20261221-220306-w615-protob-review-time`, gives 0.984.
+6. A real change is feasible inside the tracker build; it touches the state and therefore the C ABI (section 4). On every rebuilt case of the grazing gate (A, B, B', in-plane, C; deltas 0.02, 0.05 and 0.2) the rows show 0 lost and 0 sums off, so no rebuilt gate case stays red in the harness.
+   `graze_accept.rs` itself was not run against a cut tracker (none exists in the crate): the gate stays red and the cut is not built. The remaining near-edge failures are on lines the gate does not contain. They need their own rule, as they do on any tet mesh,
    and the cut introduces new near-edge exposure at `g`, where the uncut tracker has none.
 
 ## 0. What was built
@@ -299,8 +300,8 @@ The conformity, sums and steps of 2.1 to 2.3 are unchanged.
 
 `W615|mini|time median|uncut 0.550 s|cut 0.559 s|ratio 1.016|intervals 7040|steps uncut 869986 (123.58 per interval)|steps cut 1733128 (246.18 per interval)|time per interval uncut 78.129 us cut 79.401 us`
 
-Per-round ratios cut/uncut: 0.995, 0.990, 1.007, 1.043, 1.042. Steps double (1.99 times), but the time per ray changes by +1.6 percent (78.129 to 79.401 us per interval), inside the round-to-round spread of about 4 percent. So on this set the cut costs about twice the steps and no measurable time; the step on a convex tetrahedron is cheaper than a step through a warped fan cell, which compensates.
-The reviewer's job `20261221-220306-w615-protob-review-time` (full run, `W615_FACES=300`) is not quoted.
+Per-round ratios cut/uncut: 0.995, 0.990, 1.007, 1.043, 1.042. Steps double (1.99 times), but the time per ray changes by +1.6 percent (78.129 to 79.401 us per interval), inside the round-to-round spread of about 4 percent. So on this set the cut costs about twice the steps and no measurable time. An inference, not a measurement (only time per ray and step counts were measured): a step on a convex tetrahedron is cheaper than a step through a warped fan cell, which compensates.
+A second timing job, the reviewer's `20261221-220306-w615-protob-review-time` (full run, `W615_FACES=300`, the same CPU model, 5 rounds), gives ratio 0.984 (uncut 0.614 s, cut 0.604 s).
 No Colab, c3d or laptop time is quoted.
 
 The stage ran on c3 in the job above; it had earlier run to the end twice on Colab (jobs `20261221-222809-w615-protob-mini-colab4` and `20261221-231729-w615-protob-mini-colab5`: a warm-up and the rounds, with the same steps per interval as below), so the first-run bug the review feared is not there. Those Colab times are not quoted (one round, a machine that is not c3-standard-8, a shared host).
@@ -317,7 +318,7 @@ Machine-independent numbers (job `20261221-205411-w615-protob-mini-colab3`, the 
 | vertices added | | 170,560 | |
 | tracker memory | 380,865,558 bytes | 640,206,494 bytes | 1.68 |
 
-Steps double (123.58 to 246.18 per interval); whether the time per ray doubles depends on the cost per step (the cut cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard), which the c3 measurement above answers: the time per ray is unchanged within the spread.
+Steps double (123.58 to 246.18 per interval); whether the time per ray doubles depends on the cost per step, which the c3 measurements above answer for the time per ray only: it is unchanged within the spread. That the cost per step is lower on the cut mesh (its cells are convex fast-path cells, the uncut warped cells go through the fan and the graze guard) is an inference.
 
 ## 4. Design of the real change (not implemented)
 
