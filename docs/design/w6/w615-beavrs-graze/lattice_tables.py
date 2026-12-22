@@ -61,3 +61,13 @@ for st, names in NAMES.items():
         for kind in ("lost", "lost in flight", "lost in flat part", "lost after more than twice the chord", "zero", "sum"):
             hit = next(((k, first[(mesh, st, k, kind)]) for m, s, k in rows if (m, s) == (mesh, st) and (mesh, st, k, kind) in first), None)
             print(f"- first {kind}: " + (f"[{' / '.join(hit[0])}] {hit[1]}" if hit else "none"))
+        # Over ALL rows of the set: the largest step and walk (a row prints "value | ray"), then every ray past its chord that
+        # the harness kept (60 a row).
+        for kind in ("max longest step", "max longest walk"):
+            hits = [(float(t.split("|")[0]), k[2], t) for k, t in first.items() if k[0] == mesh and k[1] == st and k[3] == kind]
+            if hits:
+                v, key, t = max(hits, key=lambda h: h[0])
+                print(f"- {kind}: [{' / '.join(key)}] {t}")
+        for k, t in first.items():
+            if k[0] == mesh and k[1] == st and k[3].startswith("past "):
+                print(f"- {k[3]}: [{' / '.join(k[2])}] {t}")

@@ -242,9 +242,9 @@ and 10,711 of 43,620 along cap edges (25%), against 25%, 17% and 22% here.
 | d | RecoveryFailed 2,589 | 699 / 1,777 / 0 / 0 / 113 | none: 1, 1e-9: 1,490, 1e-8: 585, 1e-7: 100, 1e-6: 270, 1e-5: 143 | 1,344 |
 
 The warp class and the near-edge class, separated:
-- **On the straightened (all-flat) mesh: none**, 0 of 7,327,776 (the same faces and vertices; a, b, d the same lines; c
+- **On the straightened (all-flat) mesh: none**, 0 of 7,327,776 (sets a to d; e to i: 0 of 638,328) (the same faces and vertices; a, b, d the same lines; c
   built from its own coordinates).
-- **In the flat part of the real mesh: 2 of 4,995,238**, and only one of them is a flat-mesh loss:
+- **In the flat part of the real mesh: 2 of 4,995,238** (sets a to d; e to i: 0 of 26,870), and only one of them is a flat-mesh loss:
   - d, +1e-6: start (-0.7874000000000001, -1.88976, 340.4172009999999), +y, in a flat cell, lost on a vertex of the far box
     face after the whole chord (sum 3.77951999999999755 of 3.77952). This is the near-edge class on a flat cell.
   - c, vertex line at -1e-9: start (0.16108609133181634, 0.580179668617763, 0), lost at z = 40.52 on a vertex. Its last cell
@@ -254,7 +254,7 @@ The warp class and the near-edge class, separated:
   The straightened mesh is exactly flat, but it also straightens the slightly slanted column edges, and the "flat" cells of
   the real mesh are flat only to 1e-9. So its 0 does not tell "the cell is on the non-planar path" apart from "the line is
   beside a slanted edge".
-- **On the warped mesh: at edges and vertices, not in face interiors.** The loss is `RecoveryFailed`, and in c 14 rays
+- **On the warped mesh, sets a to d: at edges and vertices, hardly ever in face interiors.** The loss is `RecoveryFailed`, and in c 14 rays
   reach the cap of 100,000 steps (10 to 999 cm short of their chord; all on lines through vertices at offset 0). So the
   lattice losses go with the warp, mostly at vertices and edges of warped cells. Among the lines of sets a to d, 4 traces
   of c end on a warped face away from edges and vertices (26 on a flat face, 46 off all faces). This says nothing about lines
@@ -292,6 +292,14 @@ They are small, and they are over the bound.
 | h | 0 | 402 | 6 | 0 | 1 | 312 |
 | i | 805 | 1,947 | 2 | 5 | 28 | 0 |
 
+Warp of the last cell: as in sets a to d, every decade from 1e-9 to 1e-5; a flat last cell in 143 of e's lost rays, 218 of
+f's, 1 of h's, none of g's and i's.
+
+Chord sums over the bound on rays of e to i that were not lost: 2 in e (errors 4.6e-9 and 9.9e-9 cm), 4 along cap edges
+(1e-8 decade), 1 along a diagonal (9.5e-7 cm on a chord of 395 cm, the largest of the report).
+
+The largest steps of f are round powers of two (3.602880e16 is 2^55, 1.125900e15 is 2^50), which may help to find the cause.
+
 The generic direction (0.3, -0.5, 0.7) from the points of set e loses 2 of 56,377: a random direction from such a point is
 nearly always fine, a lattice direction is not.
 
@@ -306,9 +314,10 @@ chord. Every such ray is lost in the end; no ray that was not lost is past its c
 | f | 1,198 | 4.3e16 | 4.3e16 | `CellFace` 1,095, `RegionBoundary` 103 | 1,198 of 1,198 |
 | i | 28 | 3.391e5 | 3.392e5 | `CellFace` 28 | 28 of 28 |
 
-The step named is the first that takes the running sum past the chord. It is never the `Lost` step: the caller gets a
-successful step, with the state in a next cell, and `Lost` only afterwards. Single step longer than the chord by more than
-1 cm: 13 of 45 (c), 299 of 321 (e), 1,178 of 1,198 (f), 8 of 28 (i); in the others the excess adds up over ordinary steps.
+The step named is the first that takes the running sum past the chord. In all 1,592 rays it is **the step just before
+`Lost`**: the whole excess arrives in one successful step, with the state in a next cell. That one step is itself longer
+than the chord by more than 1 cm in 13 of 45 (c), 299 of 321 (e), 1,178 of 1,198 (f), 8 of 28 (i); in the others it is
+shorter than the chord and the sum still overshoots.
 Not limited to vertical rays: along cap edges a horizontal ray walks 1.1e15 cm on a chord of 1.86 cm (start
 (1.88976, -0.07922462115980322, 88.44083333333334)), and from a vertex along +x 7.3e5 cm on 3.23 cm (start
 (-1.33610875, -0.6496907113161371, 88.44083333333334)). The largest of all: start
@@ -353,20 +362,23 @@ because they come from two subsets):
 
 | e | lost | (0, 0.62992, 88.44083333333333) from inside; +z | RecoveryFailed on the first step, on a vertex, warp 7.9e-6 |
 | f | lost (column edge) | (0, 0.62992, 0); +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
-| g | lost | (0.61015, -1.85039, 0); +z | RecoveryFailed at z = 40.52 after 8 steps, on an edge (7e-15), warp 4.1e-7 |
+| g | lost (of the plane x = 0.61015; not the first in set order) | (0.61015, -1.85039, 0); +z | RecoveryFailed at z = 40.52 after 8 steps, on an edge (7e-15), warp 4.1e-7 |
 | h | lost | (1.88976, -0.62992, 93.23291666666667); -x | RecoveryFailed on the first step, on an edge of the box face, warp 9.1e-6 |
-| i | lost | (1e-9, -0.62992, 0), x only; +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
+| i | lost (of x only 1e-9; not the first in set order) | (1e-9, -0.62992, 0); +z | RecoveryFailed at z = 88.440833 after 13 steps, on a vertex, warp 7.9e-6 |
 
 The summaries of the jobs carry the first ray of each kind per (set, subset, offset), with 17 digits, and the first 60 rays
-past their chord of each row (`first past`).
+past their chord of each row (`first past`); `lattice_tables.py <summary.txt>` prints them, with the largest step and walk
+over all rows (`max longest step`, `max longest walk`) and the class histograms.
 
 ### 4.7 What a user meets today
 
 - **Axis-parallel tallies, plots, ray-traced volumes on a regular grid** that lands on pin centres, pin boundaries, grid
   walls or mesh vertices: rays abort with `Lost`. At pitch P/2 about one vertical ray in three; at P/64 one in 260.
 - **A tally that adds step lengths as they come takes wrong lengths before it sees any error.** A step far longer than the
-  box arrives as an ordinary step, and `Lost` only after it (section 4.5). A caller can protect itself only by checking every
-  step or the running sum against the size of the model, and by discarding the whole ray.
+  box arrives as an ordinary step, and `Lost` only after it (section 4.5). Checking each step's length against the model does
+  not catch all of them (many such steps are shorter than the chord); only the position or the running sum against the
+  bounds of the model does, and then the whole ray has to be discarded. Every trace here calls `step` with the limit
+  `INFINITY`: these are the lengths a caller without a limit of its own receives.
 - **A source or a collision point inside the mesh** that lies on a vertex, face centre or edge midpoint of a warped level:
   3.3% of the rays of set e are lost, half of them before walking anything. Exact points like these arise from plots and
   from tallies placed on the lattice; a random collision site does not land there.
@@ -378,7 +390,8 @@ past their chord of each row (`first past`).
 
 ## 5. Not covered
 
-- The cell of each chord was not judged.
+- The cell of each chord was not judged. So a step that is too long but keeps the ray inside its chord end is invisible:
+  the 1,592 rays past their chord are a lower bound on the rays that receive a wrong step.
 - Sets e, f, h and i use the warped level only; set c two levels; g the P/64 positions only.
 - Independent offsets: vertical lines through warped-level vertices only, four forms of shift, one general direction.
 - Lines on or beside the box faces (within 0.01) are in none of the nine sets. The review ran some (job
