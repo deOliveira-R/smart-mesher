@@ -29,7 +29,8 @@ There are **two causes**.
    on in the wrong tetrahedron. The result is a chord booked in the wrong cell, a chord sum off by more than 1e-9, or,
    when the excess passes the ABSOLUTE `tol`, **a LOST line**: on the 6x6x4 grid times 1e4, 1,832 of 30,000 lines aimed
    along faces and 8,132 to 9,410 of 30,000 aimed along edges are lost; times 1e3, 23 and 25 of 30,000 along edges
-   (recovery off). With the default recovery fewer are lost, not none (section 5d).
+   (recovery off). With the default recovery fewer are lost, not none (section 5d). Lines aimed through a VERTEX do the
+   same (section 5e): 579 of 1,000 lost at 1e4 (vertex-edge, tilt 9.9e-10), and sums off at 1e4 down to a tilt of 1e-13.
 3. **For cause 2 the rebuild takes part.** The skip is what goes wrong, but on lines along an edge the rebuilt point
    also lands exactly on, or past, the next near-parallel plane (float slack 0 or negative), which a narrower skip then
    still skips (section 7b). Keeping the original line alone cures nothing; together with the narrower skip it is still
@@ -290,7 +291,7 @@ only draw that is rejected (start too near a feature or outside the box) is deci
 
 | set | smallest `abs(n.d)` | lines with a face at <= 1e-15 | lines with a face in (1e-15, 1e-9] |
 |---|---|---|---|
-| aimed, flat grid, all strata | 5.8e-6 to 3.3e-5 (by class: the smallest of each) | 0 | 0 |
+| aimed, flat grid, all strata | 5.8e-6 to 5.5e-5 (by class: the smallest of each) | 0 | 0 |
 | aimed, jittered grid, all but "edge, parallel" | 3.5e-9 | 0 | 0 |
 | aimed, jittered grid, "edge, parallel" (200,000 lines) | 0 | all 200,000 | 0 |
 | generic K0, K, R, R100 | 2.0e-7, 7.0e-9, 8.7e-9, 8.7e-9 | 0 | 0 |
@@ -529,6 +530,9 @@ lines 1e-5 rad out of an edge at 1e4.
 - **Forced on in every cell: it cures the in-flight class as far as its decisions go; its chord sums are then off at
   large coordinates for a reason of its own** (below). On 5c all 660 sums off become right and no far cell remains. On
   5d and 5e no failing line is lost. At scales 1 and 100 every line tried becomes right.
+  At 1e4 a few flight2x walks also book a cell just beyond the far threshold (1e-8 there): of the lines failing or booking
+  a far cell today, 7 of 5d (face aim, at most 1.35e-8) and 1 of 5e (vertex-edge, 1.16e-8); the rows of the
+  right-total `first definition` group show a few more (`far cell:` in `classify-aim.txt` and `classify-aimx.txt`).
 
 **The sum errors of flight2x, and their cause** (`classify.py`, rows `flight2x chords`). The rule's line is the pair of
 floats `(o, o2 = fl(o + d))` (`w615-flight.md` section 6; `core.Line`). `o2 - o` is not `d`: it differs by the rounding
