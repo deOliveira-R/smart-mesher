@@ -129,6 +129,9 @@ def task(a):
                     k = "midface" if j.get("midface") and not j["lost"] and not j.get("midend") else "failed"
                     cnt[k] += 1
                     cnt["of the failed, end or enter mid-face"] += bool(j.get("midend"))
+                    if k == "failed" and not j.get("midend"):
+                        what = "touch_hull" if kind.startswith("touch_hull") else kind.split("/")[0]
+                        cnt[f"of the failed, not mid-face: {what} on {g}"] += 1
                     if k == "failed" and first is None:
                         first = (case, seed, kind, i, c, res[0]["info"], res[0]["trk"], res[0]["ref"])
     else:

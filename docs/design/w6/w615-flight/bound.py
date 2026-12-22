@@ -111,8 +111,10 @@ def judge_adm(iv, crit, steps, status, B):
     # the changes to and from the OUTSIDE lie on a critical point too (same bound): where the ray enters the mesh (after
     # travelling outside) and where it ENDS. Without this a walk that stops in the middle of a face the line runs in passes:
     # both the cell and the outside are admissible there.
-    ends = [math.fsum(l for _, l in steps)] + ([gap_of(steps)] if kept else [])
-    r["midend"] = any(min(abs(x - y) for y in crit) > B + 1e-9 for x in ends)
+    off = lambda x: min(abs(x - y) for y in crit) > B + 1e-9
+    r["midout"] = off(math.fsum(l for _, l in steps))  # ENDS away from a critical point
+    r["midin"] = bool(kept) and off(gap_of(steps))     # ENTERS away from a critical point
+    r["midend"] = r["midout"] or r["midin"]
     return r
 
 
@@ -219,7 +221,7 @@ def task(a):
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, missing=0.0,
+    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, midin=0, midout=0, missing=0.0,
                    first=None) for r in rules}
     gen_none = 0
     h = hashlib.sha256()
@@ -232,6 +234,7 @@ def task(a):
         cache = {}
         for rule in rules:
             worst, skip, adm, midend, miss = None, False, False, False, 0.0
+            midin = midout = False
             for c in spec["starts"]:
                 res = walk_line(M, spec, rule, c, B, cache)
                 if res == "skip":
@@ -241,6 +244,8 @@ def task(a):
                 adm |= am
                 midend |= j.get("midend", False)  # over ANY start cell, as `fail`
                 miss = max(miss, j["short"])
+                midin |= j.get("midin", False)
+                midout |= j.get("midout", False)
                 key = (failed(j), j["lost"], j["wrong"], j["repeat"], j["chord"], j.get("midend", False))
                 if worst is None or key > worst[0]:
                     worst = (key, j)
@@ -254,6 +259,8 @@ def task(a):
             x["fail"] += failed(j)
             x["attouch"] += failed(j) and bool(j.get("attouch"))
             x["midend"] += midend
+            x["midin"] += midin
+            x["midout"] += midout
             x["short"] += miss > 0
             x["missing"] = max(x["missing"], miss)
             x["midface"] += bool(j.get("midface"))
@@ -308,7 +315,7 @@ def main():
     results.sort(key=lambda x: x[0])
     agg, tot, firsts, none = {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch")
+    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout")
     for (g, w, o, s, k, lo, hi, _r), acc, gn, h in results:
         hl.update(h.encode())
         none[k] = none.get(k, 0) + gn
@@ -337,6 +344,8 @@ def main():
     out += ["", "Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): "
             + ", ".join(f"{r}: {tot.get(('all', r), {}).get('short', 0)} (most missing {tot.get(('all', r), {}).get('missing', 0.0):.6g})"
                         for r in rules)]
+    out += ["", "Of the lines in a surface away from a critical point: END there / ENTER there (a line may do both): "
+            + ", ".join(f"{r}: {tot.get(('all', r), {}).get('midout', 0)} / {tot.get(('all', r), {}).get('midin', 0)}" for r in rules)]
     touch = [k for k in kinds if k.startswith("touch_hull") and any((k, r) in agg for r in rules)]
     if touch:
         out += ["", "`touch_hull` lines (geometries e and f): judged / failing / of the failing, ENDED at the touch point / rays that lost "
