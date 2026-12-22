@@ -552,6 +552,7 @@ which is the criterion (1e-9, unchanged):
 | 5e, x1e4: right today | 23,564 | 9,417 | 1.4e-7 |
 | 5e, x1e4: failing or booking a far cell today | 6,436 | 2,717 | 3.7e-8 |
 | 5e, other scales and the shifted mesh: the same selection (every right line at 1e3) | 45,792 | 0 | 5.5e-10 |
+
 So it is not a property of the aimed lines and not of the grazing class: it hits ordinary rays at large coordinates, and
 it would apply wherever the rule runs, so also on the non-planar meshes F29 item 3 is meant for (not measured there). A
 representation that keeps `d` itself (the pair `(o, d)`) is the obvious thing to try; it was not tried. No line was lost.
