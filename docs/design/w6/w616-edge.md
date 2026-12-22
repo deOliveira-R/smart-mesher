@@ -304,6 +304,9 @@ offset 0 / offset 1e-12. Far cell as in section 4 (`Field::run`: relative to the
 | M | 1e-9 | 0 / 0 | 2,161 / 2,146 | 1.5e-10 |
 | M | 2e-9, 1e-8 | 0 | 0 | 2.0e-15 |
 
+**The zero rows at 2e-9 and 1e-8 hold only for lines aimed along a FACE.** A line aimed along an edge still goes wrong
+at tilts up to 1e-7 to the edge (section 5d), because its `n.d` to a face is smaller than that tilt.
+
 The 1e-9 bound on the chord sum is ABSOLUTE, so the sums off depend on the size of the model in its own units: none on
 M, 12 of 32,000 lines on K, 648 on K100 (the same mesh). The review measured the same behaviour on its own lines
 (2 sums off and 2,208 far cells per 4,000 at tilt 1e-9 on K; 89 to 156 sums off per row on K100).
@@ -414,6 +417,8 @@ wrong booking is 1.3e-9 (scale 1), 1.3e-7 (100), 9.1e-7 (1e3), 5.0e-6 (1e4, abov
 - **As ruled (F29 item 3): no**, for the same reason: it does not run on planar meshes.
 - **Keeping the line with today's face choice: no.** On 5c every one of the 660 sums off and the far cells stay; on 5d
   the losses, sums off and far cells stay at every scale (within a few tens of lines of today's).
+  For lines along an edge the rebuild and the skip act TOGETHER (the rebuilt point lands on or past the next
+  near-parallel plane, section 7b), so the statement "not the rebuild" is true of the start class only.
 - **Forced on in every cell: it cures the losses and the wrong cells, not every sum at large coordinates.** On 5c all
   660 sums off become right and no far cell remains. On 5d no line is lost and no far cell remains; at scales 1 and 100
   every failing line becomes right, at 1e3 3 sums stay off, and at 1e4 **16,388 lines end with a sum off by more than
@@ -507,7 +512,8 @@ slack computed from `p0`):
 | 5d edge-in and edge-all, all scales | 17,561/11,207/137,524, broken 283 (254 lost) | 5,780/2,477/59,778, broken 655 (575 lost) | 0/0/0, broken 0 |
 | control, jitter 0.1 | 512/120/3,421 | the same | 498/91/3,451, broken 19 |
 
-So keeping the line does not repair A, and does not help B.
+So keeping the line does not repair A, and does not help B. The second review ran B on its own lines and found one
+right line on K that B loses; on the 360,000 aimed lines here B loses none, and on the control it loses 7.
 
 **Why B is not a proposal as it stands.** The `slack <= tol` half protects lines that lie IN a face whose float `n.d` is
 positive by rounding (section 4): without it 7 control lines that are right today are lost. It dates from the first
