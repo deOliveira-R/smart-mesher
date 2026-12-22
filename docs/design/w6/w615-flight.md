@@ -534,6 +534,8 @@ line holds a point of the hull exactly and the perturbed surface has a visit of 
 point, whether the exact line touches or crosses the boundary there, on convex hulls too (a ray that only touches from
 outside reports a distance to the point; a ray that touches from inside, or enters there, loses chord, up to 2.30 on a
 mesh 2 wide); and a ray that runs in a face can end or enter in the middle of it (at a mirror it then stays at that
-point). `w616-bound.md` sections 8.1 and 8.3.
+point). A ray that STARTS at a hull vertex or apex holds it for any direction, and on a hull that is not convex it can be
+ended there with chord lost; and a ray that leaves the mesh at its start ends there, where the reference expects a later
+re-entry (a convention not decided). `w616-bound.md` sections 8.1, 8.3 and 8.4.
 
 This is a measurement of the rule on 4 constructed geometries in Python; section 11 lists what it does not cover. It does not show that an implementation in the tracker is correct or fast. The 'zero on everything' is a statement about the lines judged; lines skipped (reference-only reasons) are counted under each table.
