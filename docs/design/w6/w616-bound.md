@@ -9,15 +9,15 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
 
 * **Zero** on the reviewers' scripts (audit 0 of 1,728 at both deltas; gate model 0 of 32 at inset 0 and 1e-12) and on the
   existing full run of the four geometries (420,196 lines libm-free; 419,987 libm).
-* **No line is LOST** (no error return) by `flight2x` on any of the 428,435 new lines. But 48,078 of them fail (today's
-  rule: 126,465, of which 95,236 lost). Four classes:
-  1. **A point contact with a hull that is not convex** (section 8.1): 14,607 lines (14,591 of the 61,478 `touch_hull`
-     lines, and 16 `start_boundary` lines on (e) that start on a boundary vertex). A line that
-     holds a hull apex, vertex or edge point EXACTLY and only touches the mesh there is ended at that point when it
-     touches from inside, and can be ended there when it touches from outside. **8,389 of these rays lose part of their
-     chord, up to 2.30** (the mesh is 2 wide). Lines that miss the point by about a rounding do not fail (0 of 30,609).
-     Today's rule fails 27,767 of the 61,478.
-  2. **A ray that runs in a face ends, or enters, in the MIDDLE of that face** (section 8.3): 32,594 lines, of the 60,840
+* **No line is LOST** (no error return) by `flight2x` on any of the 552,673 new lines. But 56,605 of them fail (today's
+  rule: 157,449, of which 103,192 lost). Four classes:
+  1. **A visit of length 0 of the perturbed surface at a hull point the line holds exactly** (section 8.1), whether the
+     exact line touches or crosses there, on convex hulls too: 23,134 lines (23,118 of the 93,190 exact `touch_hull`
+     lines, and 16 `start_boundary` lines on (e)). The ray is ended at the point. **8,458 of these rays end with less
+     length in the mesh than they have, up to 2.30** (the mesh is 2 wide); a ray that ENTERS at the point loses its WHOLE
+     chord (69 lines, on (e) and (f)). Lines that miss the point by about a rounding do not fail (0 of 92,526).
+     Today's rule fails 58,751 of the 185,716 `touch_hull` lines.
+  2. **A ray that runs in a face ends, or enters, in the MIDDLE of that face** (section 8.3): 32,594 lines, of the 61,850
      that run in a surface. The judge of the first version of this document did not look at a change to or from the
      outside, so its tables did not count them. Today's rule: 75. At a vacuum face the ray leaks mid-face; at a mirror
      (`d . n == 0`) most of them bounce at that point without advancing (1,674 of 1,986 sampled).
@@ -33,11 +33,20 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
 | 3 | delta jump, resumed state, `locate`'s choice (a rule change) | done (section 7) |
 | 4 | full runs in the cloud | done: jobs `20261222-062255-w616-bound-final`, `20261222-062303-w616-bound-ctlfinal` (c3d-standard-8) |
 | 5 | the reviewer's two findings: the judge counts mid-face ends and entries; `touch_hull` lines, geometry (f), `mirror0.py` | done: jobs `20261222-090626-w616-BOUNDfix-main`, `20261222-090635-w616-BOUNDfix-control`, `20261222-105858-w616-BOUNDfix-split`, `20261222-110030-w616-BOUNDfix-full` |
-| 6 | second review: `graze` contacts on the convex geometries, a `cross` kind (the line enters at a hull point), today's lengths on a planar mesh scaled | harness done; full run and text pending (the numbers below are still those of stage 5, and the verdict is incomplete) |
+| 6 | second review: `graze` contacts on the convex geometries and at warp 0, a `cross` kind (the line enters at a hull point) | done: jobs `20261222-140838-w616-BOUNDrev3-full`, `20261222-140851-w616-BOUNDrev3-rest`. The rule and the judge are unchanged; lines, their generator and one harness length (below) changed |
 
 From `docs/design/w6/w615-flight/`: `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set (a few
 minutes on a laptop, every kind); `sh w616.sh <outdir> <jobs>` adds the full runs (hours on a laptop; the cloud runs
 its parts `main` and `control`); `main` includes `mirror0.py` (section 8.3) and `python3 extra.py` (section 7). The rule is the same as before stage 5: only the harness changed.
+
+Stage 6 in the harness: `graze` lines are made on every geometry and every warp (`inside` and `enter` cannot exist on a
+convex hull: a line that is strictly inside before and after a point is nowhere outside at it); `cross` is new. Where a
+mesh has no warped boundary face the `apex` point is that of a planar one (no `graze` line can be made there: it would
+have to lie in the plane). The lengths of an `exact` line (`d` not a unit vector) are now scaled for `flight2x` on a
+planar mesh too, where it IS today's step. Every kind that existed before generates the same lines, and every row of
+section 4 that existed before is unchanged but the `graze` rows, which gained the lines of (a) to (d) (the (e), (f) part is
+equal to the old rows). Commit `W6-16 BOUND 18` alone has a generator defect in `inside` and `enter`, mended in BOUND 19;
+no number here comes from it.
 
 ## 1. The defect
 
@@ -189,9 +198,9 @@ Rows are sums over geometries (a) to (d) of the per-geometry rows of `results/w6
 
 ### 4c. The new kinds, full run (6 geometries, 4 warps, 2 offsets, 3 seeds, 100 lines per case, seed and sub-kind)
 
-428,435 judged lines. Each cell: **failing lines** (lost / wrong cell / chord or outside distance off / repeated / ends or
+552,673 judged lines. Each cell: **failing lines** (lost / wrong cell / chord or outside distance off / repeated / ends or
 enters mid-face); a line may be in more than one of the five. A line fails if ANY candidate start cell fails. Per sub-kind:
-`w615-flight/results/w616-bound-full.md`, job `20261222-110030-w616-BOUNDfix-full` (code of BOUND 14, `a18199e0`).
+`w615-flight/results/w616-bound-full.md`, job `20261222-140838-w616-BOUNDrev3-full` (code of BOUND 19, `1cbfdbe3`).
 
 | kind | lines | today | flight2x as of W6-15 | flight2x |
 |---|---|---|---|---|
@@ -208,11 +217,13 @@ enters mid-face); a line may be in more than one of the five. A line fails if AN
 | touch_hull, inside, near | 9,795 | 3221 (886 / 733 / 1602 / 1 / 0) | 0 | **0** |
 | touch_hull, enter, exact | 7,111 | 4214 (451 / 2723 / 1040 / 0 / 0) | 7111 (7111 / 0 / 0 / 0 / 0) | 3238 (0 / 2547 / 691 / 0 / 0) |
 | touch_hull, enter, near | 7,137 | 4319 (513 / 2000 / 1806 / 0 / 0) | 7137 (7137 / 0 / 0 / 0 / 0) | **0** |
-| touch_hull, graze, exact | 13,940 | 7737 (1709 / 1195 / 4833 / 0 / 0) | 13940 (13937 / 0 / 0 / 3 / 0) | 7686 (0 / 1468 / 6218 / 0 / 0) |
-| touch_hull, graze, near | 13,677 | 4115 (3562 / 288 / 264 / 1 / 0) | 13677 (13675 / 0 / 0 / 2 / 0) | **0** |
-| all | 428,435 | 126465 (95236 / 15421 / 15743 / 599 / 75) | 374531 (365136 / 2503 / 1555 / 29 / 10340) | 48078 (0 / 6432 / 9142 / 24 / 32594) |
+| touch_hull, graze, exact | 33,138 | 16195 (1709 / 1195 / 13291 / 0 / 0) | 33138 (33135 / 0 / 0 / 3 / 0) | 16144 (0 / 1468 / 14676 / 0 / 0) |
+| touch_hull, graze, near | 32,579 | 8315 (7279 / 771 / 264 / 1 / 0) | 32579 (32577 / 0 / 0 / 2 / 0) | **0** |
+| touch_hull, cross, exact | 43,123 | 1329 (678 / 57 / 594 / 2 / 0) | 43123 (43123 / 0 / 0 / 0 / 0) | 69 (0 / 69 / 0 / 0 / 0) |
+| touch_hull, cross, near | 43,015 | 16997 (3561 / 216 / 13220 / 1 / 0) | 43015 (43015 / 0 / 0 / 0 / 0) | **0** |
+| all | 552,673 | 157449 (103192 / 16177 / 38015 / 602 / 75) | 498769 (489374 / 2503 / 1555 / 29 / 10340) | 56605 (0 / 6501 / 17600 / 24 / 32594) |
 
-Not judged, by the reference only: 304 lines (a chord within a factor 2 of 1e-9). 60,840 lines run inside a surface and are
+Not judged, by the reference only: 689 lines (a chord within a factor 2 of 1e-9). 61,850 lines run inside a surface and are
 judged by admissible cells. Lines the generator could not make are counted in the result file (mostly `touch_hull` on
 geometry (e), which has no hull vertex that is not convex, and `enter` contacts).
 
@@ -226,26 +237,30 @@ geometry (e), which has no hull vertex that is not convex, and `enter` contacts)
 | `bound.py` | `flight2x_forced` | 13,751 | 0 | 0 | 190, all mid-face | 1,091 |
 
 So the mid-face end is a property of the flight rule, not of warped faces: on a PLANAR mesh the forced rule does it on
-1,091 lines and today's rule on none. No `touch_hull` line exists at warp 0 (every hull is convex).
+1,091 lines and today's rule on none.
+
+The same command makes 4,725 `touch_hull` lines at warp 0 (`graze` and `cross`; section 8.1). `today` = `flight2x` fails
+1,041 (32 lost, 55 wrong, 954 chord); `flight2x_forced` fails 421, all of them `graze, exact` ended at the point. So class 1
+of the verdict exists on a PLANAR mesh under the rule, and today's tracker ends the same exact `graze` rays there.
 
 Which run made which file of `results/`:
 
 | file | made by |
 |---|---|
-| `w616-bound-full.md` | job `20261222-110030-w616-BOUNDfix-full` (`a18199e0`) |
-| `w616-bound-warp0.md` | the laptop, `bound.py --warps 0 --seeds 1 --n 40 --rules today,flight2x,flight2x_forced`, code of `a18199e0` (same line hash and counts as job `...-control`, which lacks the END / ENTER line) |
+| `w616-bound-full.md` | job `20261222-140838-w616-BOUNDrev3-full` (`1cbfdbe3`) |
+| `w616-bound-warp0.md` | job `20261222-140851-w616-BOUNDrev3-rest` (`1cbfdbe3`): `bound.py --warps 0 --seeds 1 --n 40 --rules today,flight2x,flight2x_forced` |
 | `w616-run-full.md` | job `20261222-090626-w616-BOUNDfix-main` (`6001f4aa`) |
 | `w616-run-warp0.md`, `w616-run-full-libm.md` | job `20261222-090635-w616-BOUNDfix-control` (`6001f4aa`) |
-| `w616-extra.md` | job `20261222-105858-w616-BOUNDfix-split` (`a18199e0`) |
+| `w616-extra.md` | job `20261222-140851-w616-BOUNDrev3-rest` (`1cbfdbe3`) |
 | `w616-mirror0.md` | job `...-BOUNDfix-main` (`6001f4aa`) |
 
 ### 4e. Local and cloud
 
 The quick outputs of the libm-free harness are byte-identical between the laptop (macOS, Python 3.15.2) and the cloud
-(Linux, Python 3.12.3): audit, gate model, `run.py` at warp 0.02 and 0, and `bound.py` (line hash `ac2c752e...`, results `a47bf7d7...`). `run.py --quick --libm`
-differs, which is the defect the review of W6-15 found. The other full runs, but for the warp-0 `bound.py`, were made in the cloud only. Line hashes
-(sha256): new kinds `290c3b51...`, results `53349111...`; existing full run libm-free `e9bbff9f...`, libm `dab1b878...`
-(both equal to the first version's); extra `cedb9f26...`.
+(Linux, Python 3.12.3; job `...-BOUNDrev3-rest`): audit, gate model, `run.py` at warp 0.02 and 0, `bound.py` at warp 0.02
+and 0. `run.py --quick --libm` differs, which is the defect the review of W6-15 found. The other full runs were made in the
+cloud only. Line hashes (sha256): new kinds `d9df1705...`, results `713b9930...`; existing full run libm-free
+`e9bbff9f...`, libm `dab1b878...` (both equal to the first version's); extra `cedb9f26...` (jumps and resumes only).
 
 ## 5. A second rule change: a line that runs in a planar face
 
@@ -297,8 +312,8 @@ now cast from the original start, the steps before and after the jump judged as 
 0 keeps the held line, so the line walked is the original one, and every other multi-step ray of the harness is judged
 on its original line. The bound `B` is unchanged. **Question:** accept this reference for a zero jump, or count the 15.
 
-Full run (`python3 extra.py`): **locate** 95,689 lines, 66,455 of them "outside"; in 15 its choice was not among the
-start cells of the full run; 9,480 fail: 8,151 end or enter mid-face (8.3), 1,322 are `touch_hull` lines on (e) (8.1), 4
+Full run (`python3 extra.py`): **locate** 123,179 lines, 93,634 of them "outside"; in 326 its choice was not among the
+start cells of the full run; 11,655 fail: 8,151 end or enter mid-face (8.3), 3,497 are `touch_hull` lines on (a) to (e) (8.1), 4
 `start_boundary` lines on (e) (8.1) and 3 `reflect` lines on (e) (8.2). 211 more change side mid-face from cell to cell.
 **Jumps** 14,350 lines (7,440 onto a surface, 3,555 random, 3,355 of length 0): 0 failed (56 before BOUND 8, above).
 **Resumed** 18,000 lines: 0 failed. These three use (a) to (e); (f) is not run here.
@@ -309,78 +324,85 @@ needs the outside state to reach step 1 also in a tracker without a complement, 
 
 ## 8. The failures that remain
 
-### 8.1 A point contact with a hull that is not convex: the ray ends there (14,607 lines, 8,389 with a short chord)
+### 8.1 A visit of length 0 at a hull point the line holds exactly: the ray ends there (23,134 lines, 8,458 short)
 
-A line holds a point `q` of the hull exactly (an apex of a warped boundary face, a hull vertex, a point of a hull edge or
-of a fan spoke) and is on the same side of the mesh just before and just after it. The exact line does not cross the
-boundary there. The PERTURBED surface may: it has a visit of length 0 to the other side at `q`. The rule takes it and,
-since a boundary crossing is the end of a vacuum ray, the ray ends at `q`:
+**The class:** the line holds a point `q` of the hull exactly (an apex of a boundary face, a hull vertex, a point of a hull
+edge or of a fan spoke), and the PERTURBED surface has a visit of length 0 at `q`, whether the exact line touches or
+crosses the boundary there. The rule takes the visit, and since a boundary crossing ends a vacuum ray, the ray ends at
+`q`. It needs no hull that is not convex: (a) to (d) are convex.
 
-* contact from INSIDE (a visit of length 0 to the outside): the rest of the chord is lost. It happens to rays that start
-  strictly inside the mesh, and to rays that enter from outside and then touch.
-* contact from OUTSIDE (a visit of length 0 to the mesh): the ray enters and leaves at `q`. If the line runs in the mesh
-  later, that chord is lost; if it never does, the ray reports the outside distance to `q` instead of ending at once.
+* the line TOUCHES from inside (perturbed: out and back): the rest of the chord is lost. Hull not convex only: (e), (f).
+  It happens to rays that start strictly inside, and to rays that enter from outside and then touch.
+* the line TOUCHES from outside (perturbed: in and out): any hull. The ray enters and leaves at `q`. If the line runs in
+  the mesh later, that chord is lost; if it never does, the ray reports the outside distance to `q` instead of ending at
+  once. On the convex (a) to (d) it is always the second: 8,458 of 19,198 exact `graze` lines, none with a lost chord.
+* the line CROSSES INTO the mesh at `q` (outside just before, inside just after; perturbed: in, out, in at one
+  parameter, or the like): the rule takes the first visit of length 0 and ends, and the WHOLE chord behind `q` is lost.
+  69 of the 14,323 exact `cross` lines on (e) and (f), up to 2.04; none of the 28,800 on (a) to (d).
 
-The first version of this document said this happens only to a ray that starts on a boundary vertex. That was wrong. The
-16 lines on (e) that it named (`start_boundary/vertex`, tangent 10 and tangent + tilt 6) are the case of a contact at the
-start; they are part of this class, lose chord, and are in the 8,389 (8,373 `touch_hull` and these 16). The first of them:
-e, warp 0.00775, origin, seed 2, `start_boundary/vertex/tan`, line 70: `P0 = (-1, 1, 2.00775)`,
+The `reflect` and `enter_outside` rows that are zero (or zero but for the other classes) on (a) to (d) aim unit
+directions at hull points: they miss the point by a rounding, so they say nothing about this class.
+
+Earlier versions of this document said first that only a ray starting on a boundary vertex does this, then that only a
+touch on a hull that is not convex does. Both were wrong. The 16 lines on (e) named at first
+(`start_boundary/vertex`, tangent 10 and tangent + tilt 6) are contacts at the start; they are in the class and lose chord
+(8,442 `touch_hull` lines and these 16 are the 8,458). The first of them: e, warp 0.00775, origin, seed 2,
+`start_boundary/vertex/tan`, line 70: `P0 = (-1, 1, 2.00775)`,
 `d = (0.15696848487243917, -0.9875739545277187, -0.0076536981475898705)`; the line runs 1.747 outside and then 0.2777 in
 cell 1, and the rule ends the ray at the start.
 
-First failing `touch_hull` lines with a contact from inside (`flight2x`; chords as (cell, length), -1 = outside):
+First failing or witness lines (`flight2x`; chords as (cell, length), -1 = outside):
 
-| line | P0; d | rule | reference |
+| contact | line | P0; d | rule | reference |
+|---|---|---|---|---|
+| inside | e/0.2/offset, seed 1, `apex/inside/exact`, line 0 | (99.78464031219482, 100.25781154632568, -0.6999998092651367); (0.3153596878051701, -0.5578115463256808, -1.9073486323684108e-07) | (0, 0.640785) | (0, 1.78953) |
+| enter | f/0.02/offset, seed 1, `apex/enter/exact`, line 0 | (100.09693717956543, 101.0584135055542, 0.2871561050415039); (0.010387039184564628, 0.315089098612475, 0.3469096501668293) | (-1, 0.0190825) (6, 0.449677) | (6, 0.913347) (7, 0.0385445), after the same outside distance |
+| graze, convex | a/0.00775/origin, second review | (-0.744593620300293, -1.347641944885254, 0.05250072479248047); (-0.25540637969970703, 0.3476419448852539, -0.04475072479248047), start outside | (-1, 0.433693) | no chord: end at once |
+| graze, convex, first of the run | a/0.00775/offset, seed 1, `edge/graze/exact`, line 0 | (99.59098148345947, 100.1744613647461, 2.3000001907348633); (-0.49098148345947834, 0.025538635253909092, -1.9073486345888568e-07) | (-1, 0.491645) | no chord |
+| cross, first of the run | e/0.05/offset, seed 1, `vertex/cross/exact`, line 88 | (98.53492641448975, 98.54903030395508, 2.2217464447021484); (0.5650735855102482, 0.15096969604492472, 0.028253555297851562), start outside | (-1, 0.585575), end | (1, 1.63559) |
+| cross, second review | e/0.2/origin | (-0.5574274063110352, 0.653132438659668, -1.1186485290527344); (0.5574274063110352, -0.653132438659668, 0.11864852905273438), start outside | (-1, 0.866825), end | (0, 1.32718) |
+| cross, second review | f/0.2/offset | (102.03907775878906, 101.72163772583008, 0.2741432189941406); (0.11756286621093182, -0.13687210083007528, 0.8556093851725259), start outside | (-1, 0.874427), end | (25, 0.454462) (26, 0.0716553); today's rule walks it correctly |
+
+For the witness of the first `cross, second review` row the boundary events at the point are in, out, in on face 1. The
+review's own sample of crossing lines (2,400 per row, its script, run on this harness) gives the same counts it reported:
+e/apex 13, e/vertex 2, f/apex 3, f/vertex 3, edges 0, up to 2.119 lost.
+
+`python3 bound.py --jobs 8 --n 100`, `flight2x` and today's rule (failing / rays with a shorter chord than the reference
+(most missing); apex, vertex and edge summed):
+
+| contact, how, geometries | lines | today | flight2x |
 |---|---|---|---|
-| e/0.2/offset, seed 1, `apex/inside/exact`, line 0 | (99.78464031219482, 100.25781154632568, -0.6999998092651367); (0.3153596878051701, -0.5578115463256808, -1.9073486323684108e-07) | (0, 0.640785) | (0, 1.78953) |
-| f/0.02/origin, seed 1, `vertex/inside/exact`, line 0 | (1.7404460906982422, 0.00205230712890625, 1.173691749572754); (-0.41980806986490893, 0.00478363037109375, 0.14304002126057935) | (19, 0.443534) | (19, 0.443534) (11, 0.695902) (2, 0.694753) |
-| f/0.02/offset, seed 1, `apex/enter/exact`, line 0 | (100.09693717956543, 101.0584135055542, 0.2871561050415039); (0.010387039184564628, 0.315089098612475, 0.3469096501668293) | (-1, 0.0190825) (6, 0.449677) | (6, 0.913347) (7, 0.0385445) |
-
-(The reference of the third line starts its chords after the same outside distance.) Commands:
-`python3 bound.py --geoms e --n 100 --kinds touch_hull/apex/inside/exact --rules flight2x`;
-`python3 bound.py --geoms f --warps 0.02 --offsets origin --seeds 1 --n 20 --kinds touch_hull/vertex/inside/exact --rules flight2x`;
-`python3 bound.py --geoms f --warps 0.02 --seeds 1 --n 20 --kinds touch_hull/apex/enter/exact --rules flight2x`.
-
-`python3 bound.py --jobs 8 --n 100` (failing / rays with a shorter chord than the reference (most missing)):
-
-| touch from, start | lines | today | flight2x |
-|---|---|---|---|
-| apex: inside, start inside, exact | 4,800 | 1,616 / 1,516 (2.196) | 1,249 / 1,249 (2.196) |
-| apex: inside, start inside, near | 4,800 | 1,110 / 349 (1.333) | 0 / 0 (0) |
-| apex: inside, start outside, exact | 2,400 | 1,411 / 1,287 (2.273) | 873 / 873 (2.242) |
-| apex: inside, start outside, near | 2,400 | 1,353 / 495 (2.021) | 0 / 0 (0) |
-| apex: outside, start outside, exact | 4,800 | 3,914 / 472 (1.852) | 3,902 / 637 (2.144) |
-| apex: outside, start outside, near | 4,800 | 1,511 / 0 (0) | 0 / 0 (0) |
-| vertex: inside, start inside, exact | 2,400 | 1,368 / 1,240 (1.868) | 1,293 / 1,293 (1.868) |
-| vertex: inside, start inside, near | 2,400 | 1,282 / 115 (1.673) | 0 / 0 (0) |
-| vertex: inside, start outside, exact | 2,376 | 1,612 / 1,141 (2.152) | 1,279 / 1,279 (1.932) |
-| vertex: inside, start outside, near | 2,382 | 1,541 / 453 (2.009) | 0 / 0 (0) |
-| vertex: outside, start outside, exact | 4,800 | 1,643 / 195 (1.781) | 1,635 / 214 (2.152) |
-| vertex: outside, start outside, near | 4,721 | 1,301 / 60 (0.08613) | 0 / 0 (0) |
-| edge: inside, start inside, exact | 2,618 | 1,177 / 1,145 (2.302) | 1,125 / 1,125 (2.302) |
-| edge: inside, start inside, near | 2,595 | 829 / 145 (1.65) | 0 / 0 (0) |
-| edge: inside, start outside, exact | 2,335 | 1,191 / 1,149 (2.142) | 1,086 / 1,086 (2.217) |
-| edge: inside, start outside, near | 2,355 | 1,425 / 520 (2.127) | 0 / 0 (0) |
-| edge: outside, start outside, exact | 4,340 | 2,180 / 525 (2.065) | 2,149 / 617 (2.224) |
-| edge: outside, start outside, near | 4,156 | 1,303 / 191 (0.5102) | 0 / 0 (0) |
-| all | 61,478 | 27,767 / 10,998 (2.302) | 14,591 / 8,373 (2.302) |
+| inside, exact, e,f | 9,818 | 4,161 / 3,901 (2.302) | 3,667 / 3,667 (2.302) |
+| inside, near, e,f | 9,795 | 3,221 / 609 (1.673) | 0 / 0 |
+| enter, exact, e,f | 7,111 | 4,214 / 3,577 (2.273) | 3,238 / 3,238 (2.242) |
+| enter, near, e,f | 7,137 | 4,319 / 1,468 (2.127) | 0 / 0 |
+| graze, exact, a-d | 19,198 | 8,458 / 0 | 8,458 / 0 |
+| graze, exact, e,f | 13,940 | 7,737 / 1,192 (2.065) | 7,686 / 1,468 (2.224) |
+| graze, near, a-d | 18,902 | 4,200 / 483 (2.8e-8) | 0 / 0 |
+| graze, near, e,f | 13,677 | 4,115 / 251 (0.51) | 0 / 0 |
+| cross, exact, a-d | 28,800 | 486 / 0 | 0 / 0 |
+| cross, exact, e,f | 14,323 | 843 / 58 (2.036) | 69 / 69 (2.036) |
+| cross, near, a-d | 28,732 | 13,084 / 1,449 (3.0e-8) | 0 / 0 |
+| cross, near, e,f | 14,283 | 3,913 / 202 (2.029) | 0 / 0 |
+| all | 185,716 | 58,751 / 13,190 (2.302) | 23,118 / 8,442 (2.302) |
 
 `exact`: `fl(P0 + d) == q` and `d == q - P0` in rationals, so the float line holds `q` (`d` is not a unit vector; today's
-lengths are scaled by `|d|`). `near`: `d = unit3(q - P0)`, which misses `q` by about a rounding. **Every one of the 14,591
-failures of `flight2x` is an exact contact and ends at `q`; no near line fails.** A unit direction can hold a point exactly:
-the reviewer's lines at the origin apex with `P0 = -d/2` do. His 185 of 1,920 reproduce with his script, and all 61 of its
-unit-direction failures were checked in rationals: the apex lies exactly on the line through `(P0, fl(P0 + d))`. The size of the
-warp and the offset do not protect: the class is decided by exact equality, not by size. Whether the visit exists depends
-on the perturbation, which is seeded by ids: the outcome is decided by the numbering of the mesh. Convex hulls (a) to (d)
-have no such line. A contact from inside is not new with the boundary rule (`flight2x_w615` fails the same lines). The
-reviewer's case on the grid (hull vertex 57 at jitter 0.1, not one of the four warps) also fails:
-`python3 bound.py --geoms f --warps 0.1` runs that grid.
+lengths are scaled by `|d|`). `near`: `d = unit3(q - P0)`, which misses `q` by about a rounding. **Every one of the 23,118
+failures of `flight2x` is an exact line and ends at `q`; no near line fails.** A unit direction can hold a point exactly:
+the first reviewer's lines at the origin apex with `P0 = -d/2` do (his 185 of 1,920 reproduce, and all 61 of its
+unit-direction failures were checked in rationals). The size of the warp and the offset do not protect: the class is
+decided by exact equality, not by size. Whether the visit exists depends on the perturbation, which is seeded by ids: the
+outcome is decided by the numbering of the mesh. A contact from inside is not new with the boundary rule
+(`flight2x_w615` fails the same lines). The first reviewer's case on the grid (hull vertex 57 at jitter 0.1, not one of the
+four warps) also fails: `python3 bound.py --geoms f --warps 0.1` runs that grid.
 
 **The next task needs to know:** this is real track length lost, in a vacuum and at any boundary action (at a mirror the
-ray is reflected at a point it only touches). The rule was NOT changed for it. Remedies to design and measure, none chosen:
-go on after a boundary visit of total length 0 (a new rule: it must see the pair of events before acting on the first);
-or, with a complement cell, continue in the outside to the next entering event (helps only where there is a complement).
-**Question for the orchestrator:** which is wanted.
+ray is reflected at a point it only touches or should pass). The rule was NOT changed for it. A remedy must cover the
+TOUCH and the CROSSING case: it may not act on a boundary crossing before it has the whole net of the events at that point.
+Remedies to design and measure, none chosen: go on after a boundary visit of total length 0 (a new rule: in the crossing
+case the visits at `q` net to inside, in the touch case to the side before `q`); or, with a complement cell, continue in
+the outside to the next entering event (helps only where there is a complement). **Question for the orchestrator:** which
+is wanted.
 
 ### 8.2 Geometry (e): the mirror on a warped reflective face (24 repeated)
 
@@ -445,12 +467,13 @@ stretch on one side: a new rule to design and measure.
   boundary crossing is not modelled.
 * `touch_hull`: apexes, vertices, and points of ring edges and spokes at 1/4, 1/2, 3/4 where representable. Lines that
   hold two such points, or run along a hull edge, are only met through the other kinds. Point contacts between two cells
-  inside the mesh were not made a kind.
+  inside the mesh were not made a kind. `cross` is made only as entry from outside (a line leaving at the point ends there
+  rightly) and only with the start outside, not with a start AT the point. Lines that lie in a surface are not made here.
 * Reflection with the mean plane normal of the face, as the tracker; periodic (`Wrap`) faces, albedo and white boundaries,
   segment replay (`segments.rs`), `C_BVH` cells, instanced worlds (`world.rs`), `smrt_set_state` with a foreign struct:
   not modelled. `mirror0.py` measures the mirror for `flight2x` only.
 * Geometry (f) carries only the `touch_hull` lines: the older kinds, `run.py`, `extra.py` and `mirror0.py` were not run on
-  it. On the `exact` rows today's rule runs with a direction that is not a unit vector (its lengths scaled by `|d|`).
+  it. `extra.py` (locate's choice) does now include the `graze` and `cross` kinds on (a) to (e). On the `exact` rows today's rule runs with a direction that is not a unit vector (its lengths scaled by `|d|`).
 * The faces reported for a ray of length 0 are not judged by a reference (only that the mirrored legs are right).
 * Lines in surfaces are judged by admissible cells between critical points (weaker, section 3). Lines with a chord within a
   factor 2 of 1e-9 are not judged.

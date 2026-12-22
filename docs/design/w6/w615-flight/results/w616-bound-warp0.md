@@ -40,36 +40,73 @@ Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong ce
 | touch_hull/apex/inside/near | - | - | - | 0 |
 | touch_hull/apex/enter/exact | - | - | - | 0 |
 | touch_hull/apex/enter/near | - | - | - | 0 |
-| touch_hull/apex/graze/exact | - | - | - | 0 |
-| touch_hull/apex/graze/near | - | - | - | 0 |
+| touch_hull/apex/graze/exact | - | - | - | 480 |
+| touch_hull/apex/graze/near | - | - | - | 480 |
 | touch_hull/vertex/inside/exact | - | - | - | 0 |
 | touch_hull/vertex/inside/near | - | - | - | 0 |
 | touch_hull/vertex/enter/exact | - | - | - | 0 |
 | touch_hull/vertex/enter/near | - | - | - | 0 |
-| touch_hull/vertex/graze/exact | - | - | - | 0 |
-| touch_hull/vertex/graze/near | - | - | - | 0 |
+| touch_hull/vertex/graze/exact | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/graze/near | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 9 / 44 | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 9 / 44 | 471 / 0 / 0 / 0 / 0 / 0 / 0 / 9 / 44 | 0 |
 | touch_hull/edge/inside/exact | - | - | - | 0 |
 | touch_hull/edge/inside/near | - | - | - | 0 |
 | touch_hull/edge/enter/exact | - | - | - | 0 |
 | touch_hull/edge/enter/near | - | - | - | 0 |
-| touch_hull/edge/graze/exact | - | - | - | 0 |
-| touch_hull/edge/graze/near | - | - | - | 0 |
+| touch_hull/edge/graze/exact | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 23 |
+| touch_hull/edge/graze/near | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 6 / 0 | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 6 / 0 | 446 / 0 / 0 / 0 / 0 / 0 / 0 / 6 / 0 | 28 |
+| touch_hull/apex/cross/exact | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/apex/cross/near | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/cross/exact | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/cross/near | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 1 / 0 | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 1 / 0 | 479 / 0 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 |
+| touch_hull/edge/cross/exact | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 2 |
+| touch_hull/edge/cross/near | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 4 / 0 | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 4 / 0 | 474 / 0 / 0 / 0 / 0 / 0 / 0 / 4 / 0 | 2 |
 
 | geometry | today | flight2x | flight2x_forced |
 |---|---|---|---|
-| a | 2400 / 95 / 75 / 6 / 14 / 0 / 0 / 0 / 405 | 2400 / 95 / 75 / 6 / 14 / 0 / 0 / 0 / 405 | 2400 / 235 / 0 / 0 / 14 / 0 / 225 / 0 / 405 |
-| b | 4151 / 1200 / 55 / 611 / 534 / 0 / 0 / 1 / 563 | 4151 / 1200 / 55 / 611 / 534 / 0 / 0 / 1 / 563 | 4151 / 287 / 0 / 0 / 123 / 0 / 169 / 1 / 563 |
-| c | 2400 / 137 / 108 / 17 / 12 / 0 / 0 / 0 / 427 | 2400 / 137 / 108 / 17 / 12 / 0 / 0 / 0 / 427 | 2400 / 255 / 0 / 0 / 21 / 0 / 236 / 0 / 427 |
-| d | 2400 / 301 / 277 / 13 / 11 / 0 / 0 / 0 / 413 | 2400 / 301 / 277 / 13 / 11 / 0 / 0 / 0 / 413 | 2400 / 246 / 0 / 0 / 24 / 0 / 223 / 0 / 413 |
-| e | 2400 / 105 / 82 / 7 / 16 / 0 / 0 / 0 / 413 | 2400 / 105 / 82 / 7 / 16 / 0 / 0 / 0 / 413 | 2400 / 244 / 0 / 0 / 8 / 0 / 238 / 0 / 413 |
-| f | - | - | - |
-| all | 13751 / 1838 / 597 / 654 / 587 / 0 / 0 / 1 / 2221 | 13751 / 1838 / 597 / 654 / 587 / 0 / 0 / 1 / 2221 | 13751 / 1267 / 0 / 0 / 190 / 0 / 1091 / 1 / 2221 |
+| a | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 3 / 413 | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 3 / 413 | 3197 / 295 / 0 / 0 / 74 / 0 / 225 / 3 / 413 |
+| b | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 1 / 571 | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 1 / 571 | 4951 / 379 / 0 / 0 / 215 / 0 / 169 / 1 / 571 |
+| c | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 4 / 432 | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 4 / 432 | 3196 / 320 / 0 / 0 / 86 / 0 / 236 / 4 / 432 |
+| d | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 3 / 419 | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 3 / 419 | 3197 / 331 / 0 / 0 / 109 / 0 / 223 / 3 / 419 |
+| e | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 6 / 426 | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 6 / 426 | 3194 / 315 / 0 / 0 / 79 / 0 / 238 / 6 / 426 |
+| f | 741 / 141 / 0 / 17 / 124 / 0 / 0 / 4 / 4 | 741 / 141 / 0 / 17 / 124 / 0 / 0 / 4 / 4 | 741 / 48 / 0 / 0 / 48 / 0 / 0 / 4 / 4 |
+| all | 18476 / 2879 / 629 / 709 / 1541 / 0 / 0 / 21 / 2265 | 18476 / 2879 / 629 / 709 / 1541 / 0 / 0 / 21 / 2265 | 18476 / 1688 / 0 / 0 / 611 / 0 / 1091 / 21 / 2265 |
 
-Chord failures that are only a change of side in the middle of a face the line runs in (both cells admissible), of all chord failures: today: 0 of 587, flight2x: 0 of 587, flight2x_forced: 190 of 190
+Chord failures that are only a change of side in the middle of a face the line runs in (both cells admissible), of all chord failures: today: 0 of 1541, flight2x: 0 of 1541, flight2x_forced: 190 of 611
 
-Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): today: 9 (most missing 1.13502e-07), flight2x: 9 (most missing 1.13502e-07), flight2x_forced: 0 (most missing 0)
+Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): today: 128 (most missing 1.13502e-07), flight2x: 128 (most missing 1.13502e-07), flight2x_forced: 0 (most missing 0)
 
 Of the lines in a surface away from a critical point: END there / ENTER there (a line may do both): today: 0 / 0, flight2x: 0 / 0, flight2x_forced: 650 / 565
+
+`touch_hull` lines (`inside`, `enter`: geometries e and f; `graze`, `cross`: every geometry): judged / failing / of the failing, ENDED at the hull point / rays that lost track length (most missing)
+
+| kind | today | flight2x | flight2x_forced |
+|---|---|---|---|
+| touch_hull/apex/graze/exact | 0 / 0 / 0 / 0 (0) | 0 / 0 / 0 / 0 (0) | 0 / 0 / 0 / 0 (0) |
+| touch_hull/apex/graze/near | 0 / 0 / 0 / 0 (0) | 0 / 0 / 0 / 0 (0) | 0 / 0 / 0 / 0 (0) |
+| touch_hull/vertex/graze/exact | 480 / 186 / 186 / 0 (0) | 480 / 186 / 186 / 0 (0) | 480 / 186 / 186 / 0 (0) |
+| touch_hull/vertex/graze/near | 471 / 21 / 21 / 21 (1.807e-08) | 471 / 21 / 21 / 21 (1.807e-08) | 471 / 0 / 0 / 0 (0) |
+| touch_hull/edge/graze/exact | 457 / 235 / 235 / 0 (0) | 457 / 235 / 235 / 0 (0) | 457 / 235 / 235 / 0 (0) |
+| touch_hull/edge/graze/near | 446 / 18 / 18 / 18 (2.756e-08) | 446 / 18 / 18 / 18 (2.756e-08) | 446 / 0 / 0 / 0 (0) |
+| touch_hull/apex/cross/exact | 480 / 8 / 0 / 0 (0) | 480 / 8 / 0 / 0 (0) | 480 / 0 / 0 / 0 (0) |
+| touch_hull/apex/cross/near | 480 / 229 / 0 / 49 (2.153e-08) | 480 / 229 / 0 / 49 (2.153e-08) | 480 / 0 / 0 / 0 (0) |
+| touch_hull/vertex/cross/exact | 480 / 4 / 0 / 0 (0) | 480 / 4 / 0 / 0 (0) | 480 / 0 / 0 / 0 (0) |
+| touch_hull/vertex/cross/near | 479 / 138 / 0 / 8 (1.614e-08) | 479 / 138 / 0 / 8 (1.614e-08) | 479 / 0 / 0 / 0 (0) |
+| touch_hull/edge/cross/exact | 478 / 7 / 0 / 0 (0) | 478 / 7 / 0 / 0 (0) | 478 / 0 / 0 / 0 (0) |
+| touch_hull/edge/cross/near | 474 / 195 / 0 / 23 (2.595e-08) | 474 / 195 / 0 / 23 (2.595e-08) | 474 / 0 / 0 / 0 (0) |
+| all touch_hull | 4725 / 1041 / 460 / 119 (2.756e-08) | 4725 / 1041 / 460 / 119 (2.756e-08) | 4725 / 421 / 421 / 0 (0) |
+
+The same by hull: (a) to (d) are convex, (e) and (f) are not
+
+| contact, how, geometries | today | flight2x | flight2x_forced |
+|---|---|---|---|
+| cross, exact, a-d | 960 / 19 / 0 / 0 (0) | 960 / 19 / 0 / 0 (0) | 960 / 0 / 0 / 0 (0) |
+| cross, exact, e,f | 478 / 0 / 0 / 0 (0) | 478 / 0 / 0 / 0 (0) | 478 / 0 / 0 / 0 (0) |
+| cross, near, a-d | 960 / 383 / 0 / 50 (2.153e-08) | 960 / 383 / 0 / 50 (2.153e-08) | 960 / 0 / 0 / 0 (0) |
+| cross, near, e,f | 473 / 179 / 0 / 30 (2.595e-08) | 473 / 179 / 0 / 30 (2.595e-08) | 473 / 0 / 0 / 0 (0) |
+| graze, exact, a-d | 640 / 302 / 302 / 0 (0) | 640 / 302 / 302 / 0 (0) | 640 / 302 / 302 / 0 (0) |
+| graze, exact, e,f | 297 / 119 / 119 / 0 (0) | 297 / 119 / 119 / 0 (0) | 297 / 119 / 119 / 0 (0) |
+| graze, near, a-d | 630 / 23 / 23 / 23 (2.756e-08) | 630 / 23 / 23 / 23 (2.756e-08) | 630 / 0 / 0 / 0 (0) |
+| graze, near, e,f | 287 / 16 / 16 / 16 (2.01e-08) | 287 / 16 / 16 / 16 (2.01e-08) | 287 / 0 / 0 / 0 (0) |
 
 ## First failing line per (kind, rule)
 
@@ -90,6 +127,16 @@ Of the lines in a surface away from a critical point: END there / ENTER there (a
 - ('start_boundary', 'flight2x'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'start_boundary/apex/tan', 'i': 3, 'P0': (99.1, 99.7, 1.2999999999999998), 'd': (-0.0, -0.0, 1.0), 'start': -1, 'leg': 0, 'leg_o': (99.1, 99.7, 1.2999999999999998), 'leg_d': (-0.0, -0.0, 1.0), 'what': ['lost'], 'info': 'lost:Outside', 'err': 0.0, 'ref': 'admissible', 'trk': []}
 - ('start_boundary', 'flight2x_forced'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'start_boundary/apex/tan', 'i': 1, 'P0': (100.1, 98.7, -0.19999999999999996), 'd': (0.979887969780729, -0.0, -0.19954840685658431), 'start': 0, 'leg': 0, 'leg_o': (100.1, 98.7, -0.19999999999999996), 'leg_d': (0.979887969780729, -0.0, -0.19954840685658431), 'what': ['midend'], 'info': None, 'err': 0.0, 'ref': 'admissible', 'trk': [(-1, 0.966523), (0, 0.0540019)]}
 - ('start_boundary', 'today'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'start_boundary/apex/tan', 'i': 3, 'P0': (99.1, 99.7, 1.2999999999999998), 'd': (-0.0, -0.0, 1.0), 'start': -1, 'leg': 0, 'leg_o': (99.1, 99.7, 1.2999999999999998), 'leg_d': (-0.0, -0.0, 1.0), 'what': ['lost'], 'info': 'lost:Outside', 'err': 0.0, 'ref': 'admissible', 'trk': []}
+- ('touch_hull cross a-d', 'flight2x'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'touch_hull/apex/cross/near', 'i': 1, 'P0': (99.76016998291016, 98.69999980926514, -0.9261922836303711), 'd': (0.42384825693983147, 2.378914059339625e-07, 0.9057332140807303), 'start': -1, 'leg': 0, 'leg_o': (99.76016998291016, 98.69999980926514, -0.9261922836303711), 'leg_d': (0.42384825693983147, 2.378914059339625e-07, 0.9057332140807303), 'what': ['chord'], 'info': None, 'err': 2.3288214578975897e-08, 'ref': [(0, 0.552039), (1, 1.8073)], 'trk': [(-1, 0.801773), (0, 0.552039), (1, 1.8073)]}
+- ('touch_hull cross a-d', 'today'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'touch_hull/apex/cross/near', 'i': 1, 'P0': (99.76016998291016, 98.69999980926514, -0.9261922836303711), 'd': (0.42384825693983147, 2.378914059339625e-07, 0.9057332140807303), 'start': -1, 'leg': 0, 'leg_o': (99.76016998291016, 98.69999980926514, -0.9261922836303711), 'leg_d': (0.42384825693983147, 2.378914059339625e-07, 0.9057332140807303), 'what': ['chord'], 'info': None, 'err': 2.3288214578975897e-08, 'ref': [(0, 0.552039), (1, 1.8073)], 'trk': [(-1, 0.801773), (0, 0.552039), (1, 1.8073)]}
+- ('touch_hull cross e,f', 'flight2x'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/apex/cross/near', 'i': 1, 'P0': (101.10000038146973, 100.06961917877197, 1.1132678985595703), 'd': (-9.211793859729224e-07, -0.8925624744577564, 0.4509237509701594), 'start': -1, 'leg': 0, 'leg_o': (101.10000038146973, 100.06961917877197, 1.1132678985595703), 'leg_d': (-9.211793859729224e-07, -0.8925624744577564, 0.4509237509701594), 'what': ['chord'], 'info': None, 'err': 2.8539108298808458e-09, 'ref': [(1, 1.12037)], 'trk': [(-1, 0.41411), (1, 1.12037)]}
+- ('touch_hull cross e,f', 'today'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/apex/cross/near', 'i': 1, 'P0': (101.10000038146973, 100.06961917877197, 1.1132678985595703), 'd': (-9.211793859729224e-07, -0.8925624744577564, 0.4509237509701594), 'start': -1, 'leg': 0, 'leg_o': (101.10000038146973, 100.06961917877197, 1.1132678985595703), 'leg_d': (-9.211793859729224e-07, -0.8925624744577564, 0.4509237509701594), 'what': ['chord'], 'info': None, 'err': 2.8539108298808458e-09, 'ref': [(1, 1.12037)], 'trk': [(-1, 0.41411), (1, 1.12037)]}
+- ('touch_hull graze a-d', 'flight2x'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'd': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'start': -1, 'leg': 0, 'leg_o': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'leg_d': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.887362)]}
+- ('touch_hull graze a-d', 'flight2x_forced'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'd': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'start': -1, 'leg': 0, 'leg_o': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'leg_d': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.887362)]}
+- ('touch_hull graze a-d', 'today'): {'case': 'a/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'd': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'start': -1, 'leg': 0, 'leg_o': (99.41787338256836, 98.69999980926514, -0.1324481964111328), 'leg_d': (0.6821266174316349, 1.9073486612342094e-07, -0.5675518035888671), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.887362)]}
+- ('touch_hull graze e,f', 'flight2x'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'd': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'start': -1, 'leg': 0, 'leg_o': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'leg_d': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.493069)]}
+- ('touch_hull graze e,f', 'flight2x_forced'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'd': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'start': -1, 'leg': 0, 'leg_o': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'leg_d': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.493069)]}
+- ('touch_hull graze e,f', 'today'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'd': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'start': -1, 'leg': 0, 'leg_o': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'leg_d': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.493069)]}
 
-lines sha256 4dc1404aab4e7b02d8e81b1d912dc9f1084bf4c68459c3230945fc5b364ba294
-results sha256 9f3272adb3edb86493436faf38dd37492ebf2e9a82d1c71b48a30e4b370db1c5
+lines sha256 8e4c92bcff6d5e9531dfd8c20d1a3d00a112940a2a2b0e3560d4f085a03ed342
+results sha256 b84cdede88b5e956f54cfeed5ba57f7f23c284c65d0839a0ba1fa3047d72b932
