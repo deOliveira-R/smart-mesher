@@ -75,3 +75,56 @@ for st, names in NAMES.items():
         for k, t in first.items():
             if k[0] == mesh and k[1] == st and k[3].startswith("past "):
                 print(f"- {k[3]}: [{' / '.join(k[2])}] {t}")
+
+
+# The tables of sections 4.8 and 4.9 of `w616-lattice.md` (mesh rows), when the summaries carry the cell check.
+def total(mesh, st, pred=lambda k: True):
+    t = [0] * len(COLS)
+    for (m, s, key), v in rows.items():
+        if (m, s) == (mesh, st) and pred(key):
+            t = [a + b for a, b in zip(t, v)]
+    return dict(zip(COLS, t))
+
+
+def on_margin(key):
+    """A row shifted by 1e-6 cm: the cell check cannot judge it."""
+    return any(x.endswith(("offset +1e-6", "offset -1e-6")) or x == "offset 1e-6" for x in key)
+
+
+def pc(a, b):
+    return f"{100 * a / b:.3g}%" if b else "-"
+
+
+if all(len(v) == len(COLS) for v in rows.values()):
+    print("\n## Wrong cells per set (section 4.8)\n")
+    print("| mesh | set | rows | not lost | any | over 1 cm | over 1e-3 of the chord | flat part | lost, wrong before |")
+    print("|---" * 9 + "|")
+    for st in "abcdefghij":
+        for mesh in ("mesh", "straight"):
+            for name, pred in (("others", lambda k: not on_margin(k)), ("1e-6", on_margin)):
+                t = total(mesh, st, pred)
+                if t["rays"]:
+                    cells = [t["rays"] - t["lost"], t["wrong"], t["wrong>1cm"], t["wrong>1e-3"], t["flat wrong"], t["lost, wrong"]]
+                    print(f"| {mesh} | {st} | {name} | " + " | ".join(f"{x:,}" for x in cells) + " |")
+
+levels = sorted({k[0] for m, s, k in rows if s == "el"}, key=lambda z: float(z.split()[1]))
+if levels:
+    print("\n## Lost by warped axial plane (section 4.9)\n")
+    print("| z | e | f cap edges | f column edges | f diagonals | h | i | e +x vertex | e +x cap face centre |")
+    print("|---" * 9 + "|")
+    for z in levels:
+        at = lambda st, f=lambda k: True: total("mesh", st, lambda k: k[0] == z and f(k))
+        ts = [at("el")]
+        ts += [at("fl", lambda k, s=s: k[1].endswith(s)) for s in ("cap edge", "column edge", "side face diagonal")]
+        ts += [at("hl"), at("il")]
+        ts += [at("el", lambda k, s=s: k[1] == s and k[2] == "direction +x") for s in ("vertex", "cap face centre")]
+        print(f"| {z} | " + " | ".join(f"{t['lost']:,} of {t['rays']:,} ({pc(t['lost'], t['rays'])})" for t in ts) + " |")
+    print("\nNot lost, wrong cell: over 1 cm / over 1e-3 of the chord, of the rays not lost.\n")
+    print("| z | e | f | h | i without 1e-6 | i at 1e-6 |")
+    print("|---" * 6 + "|")
+    for z in levels:
+        cells = []
+        for st, f in (("el", None), ("fl", None), ("hl", None), ("il", False), ("il", True)):
+            t = total("mesh", st, lambda k: k[0] == z and (f is None or on_margin(k) == f))
+            cells.append(f"{t['wrong>1cm']:,} / {t['wrong>1e-3']:,} of {t['rays'] - t['lost']:,}")
+        print(f"| {z} | " + " | ".join(cells) + " |")
