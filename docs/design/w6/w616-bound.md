@@ -463,7 +463,7 @@ f/0.05/offset, `start_boundary/vertex/in`, seed 3, line 56, `P0 = (100.116601562
 ends at once from every start cell; the reference has (20, 0.593357). The `reflect` line: f/0.2/origin, `reflect/vertex`,
 seed 2, line 94, the third mirrored leg starts on a touch from outside (E L at 0) and the reference has (17, 0.0609711)
 (26, 0.0751569). The 16 lines of (e) named above are 1 `out, cell` and 15 `out, out`; the other 14 `out, out` failures
-there are not short.
+there are `edge/tan` lines in a face with a mid-face end or entry (section 8.3), none short.
 
 `python3 bound.py --jobs 8 --n 100`, `flight2x` and today's rule (failing / rays with a shorter chord than the reference
 (most missing); apex, vertex and edge summed):
@@ -494,8 +494,10 @@ outcome is decided by the numbering of the mesh. A contact from inside is not ne
 (`flight2x_w615` fails the same lines). The first reviewer's case on the grid (hull vertex 57 at jitter 0.1, not one of the
 four warps) also fails: `python3 bound.py --geoms f --warps 0.1` runs that grid.
 
-**The next task needs to know:** (a remedy that uses only the NET of the events at the point still ends the rays of
-section 8.4, whose net is one LEAVE) this is real track length lost, in a vacuum and at any boundary action (at a mirror the
+**A remedy that uses only the NET of the events at the point still ends the rays of section 8.4**, whose net is one
+LEAVE.
+
+**The next task needs to know:** this is real track length lost, in a vacuum and at any boundary action (at a mirror the
 ray is reflected at a point it only touches or should pass). The rule was NOT changed for it. A remedy must cover the
 TOUCH and the CROSSING case: it may not act on a boundary crossing before it has the whole net of the events at that point.
 Remedies to design and measure, none chosen: go on after a boundary visit of total length 0 (a new rule: in the crossing
@@ -508,13 +510,14 @@ is wanted.
 `step_once` mirrors about the face's mean plane (`f_plane`), the surface is the fan. A grazing ray that hits a triangle
 tilted against the mean plane can be mirrored to a direction that still points OUT through that triangle: the next leg
 has length 0, is mirrored back, and so on (first: e, 0.00775, offset, seed 3, `reflect/apex`, line 86). The rule's
-answer on every leg is the reference's. Today's tracker has the same mirror (22 lines flagged `repeated`). Cure, outside
+answer on every leg is the reference's. Today's tracker has the same mirror (103 lines flagged `repeated`: 22 on (e), 81 on (f)). Cure, outside
 this task: mirror about the normal of the triangle that is hit.
 
 **The cause, checked** (`mirrordiag.py`, a diagnosis: the harness's mirror changed to the hit triangle's normal, nothing
 else; `results/w616-mirrordiag.md`). Of the 24 repeated lines of (e) 23 pass with the triangle mirror, and of the 106 of
-(f) 96 pass. The 11 that still repeat all start the leg on two or more boundary faces (a hull edge or vertex; 9 of them on
-three or more), where three mirrors of length 0 in a row, which the harness flags, may be correct; that was not checked.
+(f) 96 pass. The 11 that still repeat all start the leg on two or more boundary faces (a hull edge or vertex; 10 of them on
+three or more, 1 on (e) and 9 on (f), and 1 on two, on (f)), where three mirrors of length 0 in a row, which the harness flags,
+may be correct; that was not checked.
 
 ### 8.3 Lines that run in a face: the state changes mid-face
 
@@ -564,12 +567,16 @@ stretch on one side: a new rule to design and measure.
 The mesh is just behind the start and the outside just ahead, and there is ONE boundary event at parameter 0, a LEAVE.
 `flight2x` ends the ray at once, which is what the task asks of an outward start. The reference (section 3) does not see
 an exit at parameter 0 and demands the chord of a later re-entry, so the line is counted as failing. On the witness today's
-rule, in a state naming the OUTSIDE, travels on to the re-entry; `flight2x` ends it also from the outside (`locate` puts it in the cell
-behind, a zero step, then the boundary). Witness: f/0.00775/origin, `start_boundary/apex/tan`, seed 1, line 0: from the
+rule, in a state naming the OUTSIDE, travels on to the re-entry; `flight2x` ends it also from the outside: traced from start -1, step 1c of
+section 2 finds the candidate cell 15 with `net == 1` (a zero step into it, step kind `face`), and the next step leaves it
+at parameter 0 (step kind `boundary`, length 0). Witness: f/0.00775/origin, `start_boundary/apex/tan`, seed 1, line 0: from the
 start cell -1 today's rule gives (-1, 0.899149) (6, 0.100947), equal to the reference; `flight2x` ends with length 0.
 
 **Question for the orchestrator, not decided here: does a ray that leaves at its start end there, (a) for a state naming
-a cell, and (b) for a state outside?** If yes to both, these 303 lines are not failures (and the reference needs that
+a cell, and (b) for a state outside?** For (a): of the same 3,681 lines of (f) with one LEAVE ahead, today's rule fails 1,157 and is short of length on 296.
+(The `start_boundary` lines of (f) are 38,400 generated; 38,341 are judged, 59 skipped by the reference.)
+
+If yes to both, these 303 lines are not failures (and the reference needs that
 convention, argued on its merits, not to make them pass); if no to (b), the rule needs a case for it.
 
 ## 9. What is NOT covered
@@ -584,7 +591,7 @@ convention, argued on its merits, not to make them pass); if no to (b), the rule
 * `touch_hull`: apexes, vertices, and points of ring edges and spokes at 1/4, 1/2, 3/4 where representable. Lines that
   hold two such points, or run along a hull edge, are only met through the other kinds. Point contacts between two cells
   inside the mesh were not made a kind. `cross` is made only as entry from outside (a line leaving at the point ends there
-  rightly) and only with the start outside; a start AT the point is only sampled (section 8.1). Lines that lie in a surface are not made here. Each
+  rightly) and only with the start outside; a start AT the point is measured through `start_boundary` and its split by what is behind and ahead (section 8.1), not through a kind of its own. Lines that lie in a surface are not made here. Each
   `touch_hull` line is started from the one cell that exactly holds its start (for `graze` and `cross`: the outside), not
   from the cells within `tol` of it.
 * Reflection with the mean plane normal of the face, as the tracker; periodic (`Wrap`) faces, albedo and white boundaries,
