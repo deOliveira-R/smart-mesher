@@ -3,18 +3,35 @@
 Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the user's own models. No file of
 `crates/` is touched: the tracker is NOT changed. Harness: `w615-flight/` (continued).
 
-## 0. Status (each commit updates this table)
+## VERDICT
+
+**NOT zero on everything.** With the boundary rule of section 2:
+
+* **Zero** on the reviewers' scripts (audit 0 of 1,728 at both deltas; gate model 0 of 32 at inset 0 and 1e-12), on
+  the existing full run of the four geometries (420,196 lines libm-free; 419,987 libm), and, on geometries (a) to (d),
+  zero lost, zero wrong cell and zero repeated on every new kind.
+* **Not zero, three classes** (366,957 new lines):
+  1. 16 wrong on geometry (e) (warped boundary faces, hull not convex): a ray that starts on a boundary VERTEX,
+     leaves at once and re-enters further on. The rule ends it (what a vacuum boundary does); the reference expects
+     the later chord (what a complement does). Section 8.1.
+  2. 24 `repeated` on geometry (e): a REFLECTIVE warped boundary face mirrored about its mean plane can send a
+     grazing ray straight out again, for ever. Every leg agrees with the reference; the loop is in the mirror, not in
+     the flight rule. Section 8.2.
+  3. 967 chord flags, all on lines that RUN IN a face (kinds `in_face` and `tangent`; (b), (c), (d)): the walk changes
+     side in the middle of the face. All 967 are of this sort. No lost ray, no wrong cell. Section 8.3.
+
+## 0. Status and how to run
 
 | stage | content | state |
 |---|---|---|
-| 1 | the boundary rule, implemented; audit, gate model, new line kinds (quick set) | done (sections 2 to 4) |
+| 1 | the boundary rule; audit, gate model, new line kinds | done (sections 2 to 4) |
 | 2 | clean-ups of the reviews; generators free of libm; lines in a planar face (a rule change) | done (sections 5, 6) |
-| 3 | delta jump, resumed state, `locate`'s choice | done, quick set (section 7) |
-| 4 | full run in the cloud | jobs `20261222-014531-w616-bound-main`, `20261222-014540-w616-bound-control`; not yet read |
+| 3 | delta jump, resumed state, `locate`'s choice (a rule change) | done (section 7) |
+| 4 | full runs in the cloud | done: jobs `20261222-062255-w616-bound-final`, `20261222-062303-w616-bound-ctlfinal` (c3d-standard-8) |
 
-How to run (from `docs/design/w6/w615-flight/`): `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set
-in about two minutes on a laptop; `sh w616.sh <outdir> <jobs>` adds the full runs (the cloud: parts `main` and
-`control`); `python3 extra.py --quick` for section 7.
+From `docs/design/w6/w615-flight/`: `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set (about two
+minutes on a laptop, every kind); `sh w616.sh <outdir> <jobs>` adds the full runs (hours on a laptop; the cloud runs
+its parts `main` and `control`); `python3 extra.py` (`--quick`) for section 7.
 
 ## 1. The defect
 
@@ -51,6 +68,12 @@ outside):
 With starts outside the mesh that walk makes runs of zero steps before the answer: 16 `start_boundary/edge/out` lines
 of the full run on (a) to (c) flagged `repeated`. The candidates of c already hold the line's cell, so the walk is gone;
 its special case "left the mesh behind START" went with it.)
+
+**A HELD line** (the validity equality of section 6) is used only if it is also usable in the cell the state names:
+with a consumed event, that event is `(entered_via, entered_tri)` and is an ENTERING event of the cell; with none, the
+cell holds the line at its origin. Otherwise the line is fresh. (Forced by the delta jumps of the full extra run: a
+jump shorter than an ulp onto a face leaves `pos` bit for bit, `locate` names the other side, and the walk looked for
+the exit of a cell it never entered: 39 rays `lost:NoExit` of 14,350.) No state, no tolerance.
 
 **Step 1 on a held line whose state is the outside** (after a Limit in the outside): d1 / d2, consumed = START.
 
@@ -126,9 +149,56 @@ boundary face.
 | 0 | 0.02 / 0.2 | 17 / 17 | **0 / 0** |
 | 1e-12 | 0.02 / 0.2 | 18 / 17 | **0 / 0** |
 
-### 4b. The new kinds, quick set
+### 4b. The existing full run (four geometries, 4 warps, 2 offsets, 3 seeds), libm-free generators
 
-(warp 0.02, 2 offsets, seed 1, 5 geometries. Full run: section 8.)
+Lines / per kind: wrong / lost / repeated / chords over B. 420,196 lines in all; the libm-free generators make them.
+
+| kind | lines | today | flight2x |
+|---|---|---|---|
+| apex | 40,604 | 107 / 23106 / 16995 / 1771 | 0 / 0 / 0 / 0 |
+| spoke | 39,802 | 22 / 10351 / 7036 / 7669 | 0 / 0 / 0 / 0 |
+| triplane | 40,464 | 0 / 816 / 0 / 27225 | 0 / 0 / 0 / 0 |
+| parallel | 39,803 | 16 / 6071 / 5423 / 4564 | 0 / 0 / 0 / 0 |
+| touch | 40,597 | 85 / 27447 / 20271 / 1009 | 0 / 0 / 0 / 0 |
+| start_apex | 40,608 | 0 / 32753 / 15903 / 386 | 0 / 0 / 0 / 0 |
+| start_spoke | 39,364 | 2881 / 1085 / 339 / 9840 | 0 / 0 / 0 / 0 |
+| limit | 40,603 | 41 / 26865 / 22172 / 2190 | 0 / 0 / 0 / 0 |
+| scatter | 40,607 | 65 / 13257 / 9230 / 2661 | 0 / 0 / 0 / 0 |
+| edge | 28,872 | 0 / 8110 / 0 / 0 | 0 / 0 / 0 / 0 |
+| start_edge | 28,872 | 0 / 24032 / 0 / 0 | 0 / 0 / 0 / 0 |
+
+With the libm generators of W6-15 (`run.py --libm`): 419,987 lines, `flight2x` 0 wrong, 0 lost, 0 repeated, 0 chords;
+`flight2` 305 lost, 218 repeated, 1,143 chords (the cloud totals of W6-15).
+
+### 4c. The new kinds, full run (5 geometries, 4 warps, 2 offsets, 3 seeds, 100 lines per case, seed and sub-kind)
+
+366,957 judged lines. Cells: lost / wrong cell / chord or outside distance off / repeated. A line fails if ANY
+candidate start cell fails (every cell with a face within 1e-6 of the start, and "outside"). Per sub-kind (where: face,
+edge, vertex, apex): `w615-flight/results/w616-bound-full.md`.
+
+| kind | lines | today | flight2x as of W6-15 | flight2x |
+|---|---|---|---|---|
+| start_boundary, inward | 48,000 | 11917 / 12 / 43 / 0 | 37737 / 15 / 0 / 0 | **0 / 0 / 0 / 0** |
+| start_boundary, tangent | 48,000 | 21984 / 1309 / 30 / 2 | 38917 / 43 / 118 / 0 | 0 / 10 / 233 / 0 |
+| start_boundary, tangent + tilt | 47,970 | 11660 / 400 / 167 / 0 | 38690 / 12 / 0 / 0 | 0 / 6 / 0 / 0 |
+| start_boundary, outward | 48,000 | 11097 / 7 / 0 / 0 | 40128 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
+| enter_outside (aim, graze) | 95,997 | 7973 / 269 / 2218 / 0 | 95997 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
+| reflect | 48,000 | 14004 / 88 / 785 / 22 | 44702 / 14 / 0 / 24 | 0 / 0 / 0 / 24 |
+| in_face | 24,000 | 7114 / 3895 / 0 / 0 | 20776 / 18 / 171 / 0 | 0 / 0 / 734 / 0 |
+| audit (judged against the reference) | 6,894 | 2182 / 2 / 1405 / 566 | 6265 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
+| gate | 96 | 62 / 0 / 12 / 6 | 64 / 0 / 0 / 0 | **0 / 0 / 0 / 0** |
+
+Not judged, by the reference only: 51 lines (a chord within a factor 2 of 1e-9). 60,655 lines run inside a surface
+and are judged by admissible cells.
+
+### 4d. Local and cloud
+
+The quick outputs of the libm-free harness (audit, gate model, `bound.py`, `run.py`, both at warp 0.02 and 0) are
+byte-identical between the laptop (macOS, Python 3.15.2) and the cloud (Linux, Python 3.12.3). `run.py --quick --libm`
+differs, which is the defect the review found. The full run of `extra.py` was made on both and prints the same line
+hash and counts. The other full runs were made in the cloud only. Two cloud runs of the full tables
+(before and after BOUND 8) gave identical `bound.md` and `run-full.md`. Line hashes (sha256): boundary run
+`84edee53...`, results `07ec0068...`; existing full run libm-free `e9bbff9f...`, libm `dab1b878...`; extra `cedb9f26...`.
 
 ## 5. A second rule change: a line that runs in a planar face
 
@@ -175,12 +245,46 @@ random length, and onto the next surface); a state resumed after every step from
 `fl(o + t uf)`, so the line is fresh from the new point in the cell `locate` gave: step 1 of section 2. A jump of length 0
 keeps the line.
 
-`python3 extra.py --quick`: locate 600 lines, 0 failed (1 mid-face side switch), 415 of them "outside"; its choice was
-always among the start cells the full run uses. Jumps 90 lines, 0 failed. Resumed 120 lines, 0 failed.
+Full run (`python3 extra.py`): **locate** 89,990 lines, 62,635 of them "outside"; in 9 its choice was not among the
+start cells of the full run; 7 fail, all on (e) and of the classes 8.1 and 8.2; 242 mid-face side changes. **Jumps**
+14,350 lines (7,440 onto a surface, 3,555 random, 3,355 of length 0): 0 failed. **Resumed** 18,000 lines: 0 failed.
 
 **For the implementation:** `locate` returns no cell for a boundary start whose direction is tangent or outward, and for
 a point outside. `step_once` today fails such a state (`NoCellContainsPoint`) before any exit rule; the rule of section 2
 needs the outside state to reach step 1 also in a tracker without a complement, or `locate` to return the cell.
+
+## 8. The failures that remain
+
+### 8.1 Geometry (e): leave at a boundary vertex, come back (16 wrong)
+
+First line: e, warp 0.00775, origin, seed 2, `start_boundary/vertex/tan`, line 70: `P0 = (-1, 1, 2.00775)`,
+`d = (0.15696848487243917, -0.9875739545277187, -0.0076536981475898705)`. The exact line is outside the mesh for
+1.747, then inside cell 1 for 0.2777. On the perturbed surface it enters and leaves at the start vertex (length 0) and
+the rule ends the ray there. Both are defensible: for a particle of the mesh that reaches vacuum, ending is right; for a
+world with a complement, the ray should go on and re-enter. The reference takes the second reading for every start.
+**Not modelled and needed by a tracker with a complement:** after an exit on a held line, the outside state must take
+the first entering boundary event AFTER the consumed exit (the harness is a vacuum and ends there). Convex hulls (a) to
+(d) have no such line.
+
+### 8.2 Geometry (e): the mirror on a warped reflective face (24 repeated)
+
+`step_once` mirrors about the face's mean plane (`f_plane`), the surface is the fan. A grazing ray that hits a triangle
+tilted against the mean plane can be mirrored to a direction that still points OUT through that triangle: the next leg
+has length 0, is mirrored back, and so on (first: e, 0.00775, offset, seed 3, `reflect/apex`, line 86). The rule's
+answer on every leg is the reference's. Today's tracker has the same mirror (1 to 11 lines per `reflect` sub-kind are
+flagged `repeated` for every rule). Cure, outside this task: mirror about the normal of the entered triangle, which the state now
+names (`entered_tri`). Some of the 24 may be true corners of three faces (three mirrors of length 0 are correct there
+and the harness flags three in a row); it was not split on the full run.
+
+### 8.3 Lines that run in a face: the side changes mid-face (967 chord flags)
+
+A line lying in a face of the mesh is in the interface of two cells over a stretch. The perturbed surface crosses such a
+line somewhere in the face, so the walk may give the first part to one cell and the rest to the other. Total length and
+both cells are right; the split is arbitrary. The judge counts it (its criterion was not changed). Today's tracker shows
+none of these flags on the same lines, but loses or mis-places 11,009 of the 24,000
+`in_face` lines instead. **Question for the orchestrator:** is an arbitrary split of a chord inside an interface a
+failure? If yes, the rule needs a tie-break that prefers one side for a whole face, which is a new rule to design and
+measure.
 
 ## 9. What is NOT covered
 
