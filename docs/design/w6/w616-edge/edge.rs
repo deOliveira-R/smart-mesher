@@ -171,6 +171,12 @@ fn v(a: V3) -> String {
 
 /// Mesh and every line with the tracker's steps, for the Python classifier (`classify.py`).
 fn dump(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(String, Case)]) {
+    dump_in(path, m, t, list, 1.0);
+}
+
+/// `dump` for a mesh whose box is `scale` times the unit model's.
+fn dump_in(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(String, Case)], scale: f64) {
+    let hull = Convex::boxed([-scale, -scale, 0.0], [scale, scale, scale]);
     let mut f = std::io::BufWriter::new(std::fs::File::create(path).expect("dump"));
     let verts: Vec<String> = (0..m.vertex_count()).map(|i| v(crate::w615cut::pt(m, i))).collect();
     let faces: Vec<String> = (0..m.face_count())
@@ -184,7 +190,10 @@ fn dump(path: &std::path::Path, m: &dyn MeshRead, t: &MeshTracker, list: &[(Stri
         .expect("write");
     let mut sc = Scratch::new();
     for (i, (fl, c)) in list.iter().enumerate() {
-        let Some((p0, len)) = stretch(c) else { continue };
+        // every case of a scaled dump is a start on its point
+        let Some((tin, tout)) = hull.clip(c.o, c.d) else { continue };
+        let tin = if c.start { 0.0 } else { tin };
+        let (p0, len) = (add(c.o, c.d, tin), tout - tin);
         let st = t.init_state(sm_core::Point3::new(p0[0], p0[1], p0[2]), sm_core::Vector3::new(c.d[0], c.d[1], c.d[2]), None, &mut sc);
         let cell = st.ok().map_or(-1, |s| if s.cell.is_none() { -1 } else { s.cell.get() as i64 });
         let (ft, err, steps) = fate(t, p0, c.d, len, &mut sc);
@@ -778,5 +787,123 @@ fn w616_near_starts() {
             println!("W616|near start|jitter {jitter}|{label}|lines {}|lost {}|sum off {}|far cell {}", t[0], t[1], t[2], t[3]);
         }
         dump(&out_dir().join(format!("near-{jitter}.jsonl")), &f.m, &f.t, &dumped);
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------------
+// Lines in flight ALONG AN INTERIOR FACE at a tilt around `GRAZE_COS` (the second cause: the walk skips the true exit
+// face). Added after the Opus review; meshes, tilts, offsets, sizes and seeds written before the first run. Jittered
+// grids only: on the flat grid every face plane is tiled by faces, so no start on such a line is clear of them.
+
+/// `(p0, d)` of line `i`: through a random point of an interior face (moved `off` across the line), tilted `tilt` rad out
+/// of the face, started 0.15 to 0.3 (times the scale) before it, at least 1e-5 from every face plane of every cell.
+fn graze_line(f: &Field, faces: &[[V3; 3]], tilt: f64, off: f64, i: usize) -> (V3, V3) {
+    let s = f.scale;
+    let mut r = sm_testkit::surf3::SplitMix64(0x0616_62A2_0000_0000u64.wrapping_add((i as u64) << 16));
+    loop {
+        let t = faces[(uni(&mut r) * faces.len() as f64) as usize % faces.len()];
+        let (mut a, mut b) = (uni(&mut r), uni(&mut r));
+        if a + b > 1.0 {
+            (a, b) = (1.0 - a, 1.0 - b);
+        }
+        let q = add(add(t[0], sub(t[1], t[0]), a), sub(t[2], t[0]), b);
+        let nrm = unit(cross(sub(t[1], t[0]), sub(t[2], t[0])));
+        let d = unit(add(crate::w615cut::perp(nrm, &mut r), nrm, tilt));
+        let aim = add(q, crate::w615cut::perp(d, &mut r), off);
+        let p0 = add(aim, d, -s * (0.15 + 0.15 * uni(&mut r)));
+        let in_box = p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s;
+        if in_box && f.planes.iter().all(|pl| outside_by(pl, p0) > 1e-5 || pl.iter().all(|&(n, o)| o - dot(n, p0) > 1e-5)) {
+            return (p0, d);
+        }
+    }
+}
+
+fn interior_faces(f: &Field) -> Vec<[V3; 3]> {
+    (0..f.m.face_count())
+        .map(FaceIx::new)
+        .filter(|&fi| f.m.face_right(fi).is_some())
+        .map(|fi| {
+            let l = f.m.face_vertices(fi);
+            [0, 1, 2].map(|k| crate::w615cut::pt(&f.m, l[k].get()))
+        })
+        .collect()
+}
+
+#[test]
+fn w616_graze() {
+    use rayon::prelude::*;
+    let sets: [(&str, &str, usize, usize, usize, f64); 3] =
+        [("K 6x6x4", "graze", 6, 6, 4, 1.0), ("K100 6x6x4 x100", "graze100", 6, 6, 4, 100.0), ("M 20x20x20", "graze20", 20, 20, 20, 1.0)];
+    for (name, file, nx, ny, nz, s) in sets {
+        let base = crate::w615slanted::kuhn_mesh(nx, ny, nz, 0.1);
+        let f = Field::new(if s == 1.0 { base } else { scaled(&base, s) }, s);
+        let faces = interior_faces(&f);
+        let mut dumped: Vec<(String, Case)> = Vec::new();
+        for tilt in [1e-10, 1e-9, 2e-9, 1e-8] {
+            for off in [0.0, 1e-12] {
+                let n = 4_000usize;
+                let res: Vec<(V3, V3, (Fate, bool, f64), f64)> = (0..n)
+                    .into_par_iter()
+                    .map_init(Scratch::new, |sc, i| {
+                        let (p0, d) = graze_line(&f, &faces, tilt, off, i);
+                        let len = f.hull().clip(p0, d).map_or(0.0, |x| x.1);
+                        let (_, _, steps) = fate(&f.t, p0, d, len, sc);
+                        let (mut at, mut worst) = (0.0, 0.0f64);
+                        for &(c, t) in &steps {
+                            if (c as usize) < f.planes.len() && t > 1e-9 * s {
+                                for x in [at, at + t] {
+                                    worst = worst.max(outside_by(&f.planes[c as usize], add(p0, d, x)));
+                                }
+                            }
+                            at += t;
+                        }
+                        (p0, d, f.run(p0, d, sc, false), worst)
+                    })
+                    .collect();
+                let label = format!("along face tilt {tilt:e} offset {off:e}");
+                for (p0, d, _, _) in &res {
+                    dumped.push((label.clone(), Case { kind: label.clone(), o: *p0, d: *d, start: true, span: None }));
+                }
+                let t = res.iter().fold([0usize; 4], |a, x| add4(a, x.2));
+                let worst = res.iter().map(|x| x.3).fold(0.0, f64::max);
+                println!("W616|graze|{name}|{label}|lines {}|lost {}|sum off {}|far cell {}|max dist {worst:.3e}", t[0], t[1], t[2], t[3]);
+            }
+        }
+        dump_in(&out_dir().join(format!("{file}.jsonl")), &f.m, &f.t, &dumped, s);
+    }
+}
+
+/// The smallest sub-mesh that keeps the fate of the review's line (skip of the true exit face).
+#[test]
+fn w616_graze_repro() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let m = crate::w615slanted::kuhn_mesh(6, 6, 4, 0.1);
+    let t = build_opts(&m, &opts_w615());
+    let p0 = [-0.788357121186773, 0.8880806993638567, 0.7391380841330045];
+    let d = [0.9516179671682519, 0.3058466521646662, 0.02968282200582976];
+    let len = hull().clip(p0, d).expect("in the box").1;
+    let mut sc = Scratch::new();
+    let (f, err, steps) = fate(&t, p0, d, len, &mut sc);
+    println!("W616|graze repro|full mesh|fate {f:?}|sum - length {err:e}|steps {steps:?}");
+    let all: Vec<[V3; 4]> = (0..m.cell_count()).map(|c| corners(&m, c)).collect();
+    let mut set: std::collections::BTreeSet<usize> = steps.iter().map(|s| s.0 as usize).filter(|&c| c < all.len()).collect();
+    let tets = |s: &std::collections::BTreeSet<usize>| s.iter().map(|&c| all[c]).collect::<Vec<_>>();
+    let start = fate_on(&tets(&set), p0, d, &mut sc);
+    println!("W616|graze repro|visited cells {set:?}|{:?}", start.as_ref().map(|x| (x.0, x.1)));
+    if start.is_none_or(|x| x.0 != f) || f == Fate::Ok {
+        return;
+    }
+    for c in set.clone().into_iter().rev() {
+        let mut s = set.clone();
+        s.remove(&c);
+        if !s.is_empty() && fate_on(&tets(&s), p0, d, &mut sc).is_some_and(|x| x.0 == f) {
+            set = s;
+        }
+    }
+    let kept = tets(&set);
+    let (f, err, steps) = fate_on(&kept, p0, d, &mut sc).expect("kept");
+    println!("W616|graze repro|tets {}|cells {set:?}|fate {f:?}|sum - length {err:e}|length {:?}|steps {steps:?}", kept.len(), length_in_union(&kept, p0, d));
+    for (k, c) in kept.iter().enumerate() {
+        println!("W616|graze repro|cell {k}|corners {c:?}|line interval {:?}", clip_tet(&tet_planes(c), p0, d));
     }
 }

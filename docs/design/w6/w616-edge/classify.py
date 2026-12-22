@@ -19,7 +19,7 @@ import math
 import sys
 from multiprocessing import get_context
 
-from model import Exact, load, walk, edges_of, edge_dist, violation  # first: puts ../w615-flight on the path
+from model import Exact, load, walk, edge_dist, violation, planes  # first: puts ../w615-flight on the path
 
 import core
 import flight
@@ -32,6 +32,122 @@ M = None
 LINES = None
 EDGES = None
 BOXES = None
+GRID = None
+
+SKIP = "in flight: the true exit face is skipped as grazing (0 < n.d <= 1e-9)"
+
+
+def grid_of(boxes_):
+    """Cells bucketed by their boxes (only to find the candidates near a point; the tests on them are unchanged)."""
+    lo = tuple(min(b[0][k] for b in boxes_) for k in range(3))
+    hi = tuple(max(b[1][k] for b in boxes_) for k in range(3))
+    n = max(1, round((len(boxes_) / 6) ** (1 / 3)))
+    h = tuple((hi[k] - lo[k]) / n for k in range(3))
+    B = collections.defaultdict(list)
+    for c, (bl, bh) in enumerate(boxes_):
+        r = [range(cell_ix(bl[k] - 1e-5, lo[k], h[k], n), cell_ix(bh[k] + 1e-5, lo[k], h[k], n) + 1) for k in range(3)]
+        for i in r[0]:
+            for j in r[1]:
+                for m in r[2]:
+                    B[(i, j, m)].append(c)
+    return lo, h, n, B
+
+
+def cell_ix(x, lo, h, n):
+    return min(n - 1, max(0, math.floor((x - lo) / h)))
+
+
+def near_cells(p, reach=0):
+    lo, h, n, B = GRID
+    at = [cell_ix(p[k], lo[k], h[k], n) for k in range(3)]
+    out = set()
+    for i in range(at[0] - reach, at[0] + reach + 1):
+        for j in range(at[1] - reach, at[1] + reach + 1):
+            for m in range(at[2] - reach, at[2] + reach + 1):
+                out.update(B.get((i, j, m), ()))
+    return sorted(out)
+
+
+def near_edge_dist(p):
+    e = set()
+    for c in near_cells(p, 1):
+        for f in M.cell_faces[c]:
+            r = M.faces[f].ring
+            for i in range(len(r)):
+                a, b = r[i], r[(i + 1) % len(r)]
+                e.add((min(a, b), max(a, b)))
+    return edge_dist(M, sorted(e), p)
+
+
+def exact_exit(E, c):
+    """The faces through which the exact line leaves tetrahedron c (the planes that give t_out)."""
+    iv = E.interval(c)
+    if iv is None:
+        return []
+    out = []
+    for n, off, f in planes(M, c):
+        nd = core.dot3(n, E.d)
+        if nd > 0 and (off - core.dot3(n, E.p)) / nd == iv[1]:
+            out.append(f)
+    return out
+
+
+def skipped_true_exit(E, p0, d, c, o, entry, T_next):
+    """The condition of `walk.rs` `exit_convex` at this step (its own position and entry face), and the exact line: a face
+    through which the line really leaves c is skipped, and the walk's next parameter lies beyond that exit. Returns
+    "" or which half of the condition skipped it."""
+    iv = E.interval(c)
+    if iv is None or not core.Fr(T_next) > iv[1] + core.Fr(HOLD):
+        return ""
+    for f in exact_exit(E, c):
+        fa = M.faces[f]
+        s = 1.0 if fa.left == c else -1.0
+        md = s * core.dot3(fa.nrm, d)
+        slack = s * (fa.d - core.dot3(fa.nrm, o))
+        if 0.0 < md <= today.GRAZE_COS:
+            if slack <= today.TOL:
+                return "slack <= tol"
+            if f == entry:
+                return "entry face"
+    return ""
+
+
+def walk_variant(variant, cell, p0, d, cap=2000):
+    """Today's walk with the grazing skip of `exit_convex` changed (replica only). `entry only`: a grazing face is skipped
+    only when it is the entry face. `slack <= 0`: skipped when it is the entry face or the point is on or beyond it."""
+    keep = today.exit_convex
+    today.exit_convex = VARIANTS[variant]
+    try:
+        return walk(M, cell, p0, d, cap)
+    finally:
+        today.exit_convex = keep
+
+
+def variant_exit(limit):
+    def exit_(M_, c, o, d, entry):
+        cand, tmin = [], math.inf
+        for f in M_.cell_faces[c]:
+            fa = M_.faces[f]
+            s = 1.0 if fa.left == c else -1.0
+            md = s * core.dot3(fa.nrm, d)
+            slack = s * (fa.d - core.dot3(fa.nrm, o))
+            if slack < -today.TOL:
+                raise today.Lost("Outside")
+            if md <= 0.0 or (md <= today.GRAZE_COS and (f == entry or (limit is not None and slack <= limit))):
+                continue
+            t = max(slack / md, 0.0)
+            cand.append((t, f))
+            tmin = min(tmin, t)
+        if not cand:
+            raise today.Lost("NoExit")
+        tie = core.tie_width(o, tmin)
+        return tmin, min(f for t, f in cand if t <= tmin + tie)
+
+    return exit_
+
+
+VARIANTS = {"walk: skip a grazing face only if it is the entry face": variant_exit(None),
+            "walk: skip a grazing face if entry, or slack <= 0": variant_exit(0.0)}
 
 
 def holds(E, c, T):
@@ -131,6 +247,12 @@ def far(p0, d, steps):
     return worst
 
 
+def face_slacks(c, p):
+    for f in M.cell_faces[c]:
+        fa = M.faces[f]
+        yield fa.d - core.dot3(fa.nrm, p)
+
+
 def violation_float(c, p):
     worst = -math.inf
     for f in M.cell_faces[c]:
@@ -146,7 +268,8 @@ def locate_by_line(cell0, p0, d, window):
     max(t_in, 0), then the largest t_out. window=True: the most of the first `tol` of the line. Ties: lowest cell."""
     tol = today.TOL
     best = None
-    for c, (bl, bh) in enumerate(BOXES):
+    for c in near_cells(p0):
+        bl, bh = BOXES[c]
         if any(p0[k] < bl[k] - tol or p0[k] > bh[k] + tol for k in range(3)) or violation_float(c, p0) > tol:
             continue
         lo, hi = -math.inf, math.inf
@@ -208,10 +331,11 @@ def choice_kind(p0, d, step, entry):
     tmin = min(x[0] for x in cand)
     tied = [f for tt, f, _s in cand if tt <= tmin + core.tie_width(o, tmin)]
     slack = next(s for _t, f, s in cand if f == face)
-    skipped = sum(1 for f in M.cell_faces[c]
-                  if 0.0 < (1.0 if M.faces[f].left == c else -1.0) * core.dot3(M.faces[f].nrm, d) <= today.GRAZE_COS)
-    if skipped:
-        return "grazing skip"
+    for f in M.cell_faces[c]:
+        fa = M.faces[f]
+        s = 1.0 if fa.left == c else -1.0
+        if 0.0 < s * core.dot3(fa.nrm, d) <= today.GRAZE_COS and (f == entry or s * (fa.d - core.dot3(fa.nrm, o)) <= today.TOL):
+            return "a grazing face skipped that is not the exact exit"
     if len(tied) > 1:
         return "tie (lowest face id)"
     if slack < 0.0:
@@ -233,8 +357,15 @@ def judge(i):
         c = locate_by_line(ln["cell"], p0, d, window) if ln["cell"] >= 0 else -1
         e2, s2 = walk(M, c, p0, d)
         r[name] = outcome(E, e2, [(c_, t) for c_, t, _f, _o in s2], length)
+    # and so are the variants of the grazing skip, alone and after the start rule
+    for name in VARIANTS:
+        for label, c in ((name, ln["cell"]), (name + " + start rule", None)):
+            if c is None:
+                c = locate_by_line(ln["cell"], p0, d, False) if ln["cell"] >= 0 else -1
+            e2, s2 = walk_variant(name, c, p0, d)
+            r[label] = outcome(E, e2, [(c_, t) for c_, t, _f, _o in s2], length)
     r["start"] = ln["start"]
-    if ln["fate"] == "Ok" and dist <= FAR:
+    if ln["fate"] == "Ok" and dist <= FAR and W <= WTOL:
         # flight2x also on a sample of the lines that are right today, chosen before any run: every 10th
         if i % 10 == 0:
             r["flight on a right line"] = outcome(E, *walk_flight(ln["cell"], p0, d), length)
@@ -249,18 +380,35 @@ def judge(i):
         cells.append(M.other(st4[-1][2], st4[-1][0]) if st4 else ln["cell"])
     k = first if first is not None else len(cells) - 1
     j = k
-    if holds(E, cells[j], T_of[j]):
-        cause = "unclassified (the step that books outside starts in a cell that holds the line)"
-        decision = k
-    else:
+
+    def skip_at(i):
+        if i >= len(st4):
+            return ""
+        c, _t, _f, o = st4[i]
+        return skipped_true_exit(E, p0, d, c, o, st4[i - 1][2] if i >= 1 else core.NONE, T_of[i + 1])
+
+    half = ""
+    if not holds(E, cells[j], T_of[j]):
         while j > 0 and not holds(E, cells[j - 1], T_of[j - 1]):
             j -= 1
-        decision = j
-        if j == 0:
-            cause = "start: locate chose a cell that does not hold the line"
+    decision = j
+    if j == 0 and not holds(E, cells[0], 0.0):
+        cause = "start: locate chose a cell that does not hold the line"
+    else:
+        j = None
+        # a skip of the true exit at ANY step is looked for first: an earlier step may overshoot its exact interval by
+        # rounding alone and would hide it
+        skips = [(i, h) for i in range(len(st4)) if holds(E, cells[i], T_of[i]) for h in [skip_at(i)] if h]
+        if skips:
+            cause, (decision, half) = SKIP, skips[0]
+        elif holds(E, cells[decision], T_of[decision]):
+            if dist <= FAR and decision < len(st4) and st4[decision][2] in exact_exit(E, cells[decision]):
+                cause = "in flight: the true exit face, its parameter off by rounding (dist <= 1e-12)"
+            else:
+                cause = "unclassified (the step that books outside starts in a cell that holds the line)"
         else:
-            entry = st4[j - 2][2] if j >= 2 else core.NONE
-            cause = "in flight: " + choice_kind(p0, d, st4[j - 1], entry)
+            entry = st4[decision - 2][2] if decision >= 2 else core.NONE
+            cause = "in flight: " + choice_kind(p0, d, st4[decision - 1], entry)
     if j == 0:
         # how the wrong start cell passed `convex_probe`: the faces the start point is outside of (slack < 0), all of
         # which the direction "enters" (n.d < 0) by the sign of n.d alone
@@ -278,7 +426,9 @@ def judge(i):
             cause += " [S2 outside a face the line crosses obliquely, too late or never]"
     r["cause"] = cause
     r["step"] = decision
-    r["d0"] = edge_dist(M, EDGES, p0)
+    r["half"] = half
+    r["clear"] = ln["cell"] >= 0 and min(abs(x) for x in face_slacks(ln["cell"], p0)) > 1e-5
+    r["d0"] = near_edge_dist(p0)
     c_wrong = cells[decision]
     pos = core.madd3(p0, d, T_of[decision])
     r["viol"] = violation(M, c_wrong, pos)
@@ -315,12 +465,12 @@ def boxes(M):
 
 
 def main(paths):
-    global M, LINES, EDGES, BOXES
+    global M, LINES, BOXES, GRID
     for path in paths:
         tag = path.rsplit("/", 1)[-1].removesuffix(".jsonl")
         M, LINES = load(path)
-        EDGES = edges_of(M)
         BOXES = boxes(M)
+        GRID = grid_of(BOXES)
         with get_context("fork").Pool() as pool:
             res = pool.map(judge, range(len(LINES)), chunksize=64)
         n = collections.Counter(r["fate"] for r in res)
@@ -351,14 +501,15 @@ def main(paths):
                 seen_kinds.add(key)
                 ln = LINES[r["i"]]
                 print(f"W616|{tag}|first failing|{r['kind']}|{r['fate']}|line {r['i']}|p0 {ln['p0']}|d {ln['d']}|sum - length {ln['err']}")
-        for name in ("start rule: earliest entry", "start rule: most of the first tol"):
+        for name in ["start rule: earliest entry", "start rule: most of the first tol"] + [v + x for v in VARIANTS for x in ("", " + start rule")]:
             o = collections.Counter(r[name][0] for r in res)
             f = sum(1 for r in res if r[name][0] == "ok" and r[name][1] > FAR)
             worse = sum(1 for r in res if r["fate"] == "Ok" and r[name][0] != "ok")
-            mx = max(r[name][1] for r in res if r[name][0] == "ok")
+            mx = max((r[name][1] for r in res if r[name][0] == "ok"), default=0.0)
             print(f"W616|{tag}|{name}|all lines {dict(sorted(o.items()))}|of the ok, far cell {f} (max dist {mx:.3e})|lines ok today and not ok under the rule {worse}")
         for group, sel in (("lost", lambda r: r["fate"] == "Lost"), ("sum off", lambda r: r["fate"] == "SumOff"),
-                           ("right total, far cell", lambda r: r["fate"] == "Ok" and r["wrong"])):
+                           ("right total, far cell", lambda r: r["fate"] == "Ok" and r["wrong"]),
+                           ("first definition (right total, W > 1e-9)", lambda r: r["fate"] == "Ok" and r["W"] > WTOL)):
             rows = [r for r in res if sel(r)]
             if not rows:
                 continue
@@ -369,9 +520,12 @@ def main(paths):
                 vi = collections.Counter(decade(r["viol"]) for r in sub)
                 miss = sum(1 for r in sub if r["miss"])
                 first = sub[0]
+                if c == SKIP:
+                    split = collections.Counter((r["half"], "step 0" if r["step"] == 0 else "later step", "start clear (> 1e-5)" if r["clear"] else "start near a face", "dist <= 1e-12" if r["dist"] <= FAR else "far") for r in sub)
+                    print(f"W616|{tag}|{group}|cause {c}|split {dict(sorted(split.items()))}")
                 print(f"W616|{tag}|{group}|cause {c}|{k}|line misses the chosen cell altogether {miss}|start point to nearest edge {dict(sorted(d0.items()))}|point outside the chosen cell {dict(sorted(vi.items()))}|dist max {max(r['dist'] for r in sub):.3e}|first line {first['i']} ({first['kind']}) step {first['step']}")
             print(f"W616|{tag}|{group}|by kind {dict(sorted(collections.Counter(r['kind'] for r in rows).items()))}")
-            for name in ("exact start, today's walk", "exact start, line kept", "located start, line kept", "located start, flight2x forced"):
+            for name in ["exact start, today's walk", "exact start, line kept", "located start, line kept", "located start, flight2x forced", "start rule: earliest entry"] + list(VARIANTS):
                 for c in sorted(causes):
                     sub = [r for r in rows if r["cause"] == c]
                     o = collections.Counter(r[name][0] for r in sub)

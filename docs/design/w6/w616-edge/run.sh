@@ -19,10 +19,11 @@ echo "edge exit $?" >> "$OUT/summary.txt"
 grep -E 'test result|panicked|^test ' "$OUT/edge.log" >> "$OUT/summary.txt"
 # some rows share a line with the harness's "test ... " prefix
 grep -oE 'W616\|.*' "$OUT/edge.log" > "$OUT/rows.txt"
-for s in kuhn near; do
-  "${PYTHON:-python3}" -B "$D/w616-edge/validate.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" >> "$OUT/validate.txt" 2>&1
+for s in kuhn near graze graze100 graze20; do
+  case $s in graze*) F="$OUT/dump/$s.jsonl";; *) F="$OUT/dump/$s-0.jsonl $OUT/dump/$s-0.1.jsonl";; esac
+  "${PYTHON:-python3}" -B "$D/w616-edge/validate.py" $F >> "$OUT/validate.txt" 2>&1
   echo "validate $s exit $?" >> "$OUT/summary.txt"
-  "${PYTHON:-python3}" -B "$D/w616-edge/classify.py" "$OUT/dump/$s-0.jsonl" "$OUT/dump/$s-0.1.jsonl" > "$OUT/classify-$s.txt" 2>&1
+  "${PYTHON:-python3}" -B "$D/w616-edge/classify.py" $F > "$OUT/classify-$s.txt" 2>&1
   echo "classify $s exit $?" >> "$OUT/summary.txt"
 done
 cargo test --release -p sm-rt --test it w616accept:: -- --include-ignored --test-threads=1 > "$OUT/accept.log" 2>&1

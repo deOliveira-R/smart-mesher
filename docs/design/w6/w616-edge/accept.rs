@@ -1,6 +1,7 @@
-//! RED GATE, proposed (W6-16 EDGE; not yet in the crate). ACCEPTANCE CHECK for the start of a ray near an edge, a
-//! vertex or a face of an ordinary tetrahedral mesh (`w616-edge.md`). RED today: `locate` puts such a start in a cell
-//! the line does not cross, and the ray is lost or its chord sum is wrong. Self-contained apart from the crate's
+//! RED GATE, proposed (W6-16 EDGE; not yet in the crate). ACCEPTANCE CHECK for rays on an ordinary tetrahedral mesh
+//! (`w616-edge.md`), two causes, both RED today: (1) a ray that STARTS near an edge, a vertex or a face: `locate` puts
+//! it in a cell the line does not cross, and it is lost or its chord sum is wrong; (2) a ray IN FLIGHT along an interior
+//! face at 1e-9 rad or less: `exit_convex` skips the true exit face and the chord sum is wrong. Self-contained apart from the crate's
 //! `tests/common`, so that a later wave can move it to `crates/sm-rt/tests/it/` as it is. The expectation (no ray lost,
 //! chord sum equals the length of the line inside the mesh, within 1e-9) is the correct one and is not to be weakened.
 use crate::common::*;
@@ -223,4 +224,75 @@ fn rays_starting_beside_a_face_and_moving_along_it_are_not_lost() {
         }
         assert!(bad.is_empty(), "jitter {jitter}: {} of {n} rays failed, first: {:?}", bad.len(), &bad[..bad.len().min(3)]);
     }
+}
+
+/// One line of the second cause on the whole jittered grid: it starts 6.9e-3 from every face plane of its cell, and in
+/// flight the true exit face (`n.d` = 1.0e-9, slack 2e-12) is skipped as grazing. The chord sum is 1.5e-9 too long.
+#[test]
+#[ignore = "red gate (W6-16 EDGE): the walk skips the true exit face of a line running along it"]
+fn a_ray_in_flight_along_a_face_is_traced() {
+    let hull = Convex::boxed([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
+    let p0 = [-0.788357121186773, 0.8880806993638567, 0.7391380841330045];
+    let d = [0.9516179671682519, 0.3058466521646662, 0.02968282200582976];
+    let (_, len) = hull.clip(p0, d).expect("in the box");
+    let w = wrong(&build(&kuhn(0.1)), p0, d, len, &mut Scratch::new());
+    assert!(w.is_none(), "{w:?}");
+}
+
+/// Lines through a point of an interior face, 1e-10 and 1e-9 rad out of it, started 15 to 30 units before the point
+/// (the mesh is the jittered grid times 100, where the excess exceeds the absolute bound on many lines).
+#[test]
+#[ignore = "red gate (W6-16 EDGE): the walk skips the true exit face of a line running along it"]
+fn rays_running_along_an_interior_face_are_traced() {
+    let s = 100.0;
+    let hull = Convex::boxed([-s, -s, 0.0], [s, s, s]);
+    let unit_mesh = kuhn(0.1);
+    let m = scaled(&unit_mesh, s);
+    let t = build(&m);
+    let pt = |v: usize| [m.coords().x[v], m.coords().y[v], m.coords().z[v]];
+    let faces: Vec<[V3; 3]> = (0..m.face_count())
+        .map(sm_mesh_api::FaceIx::new)
+        .filter(|&f| m.face_right(f).is_some())
+        .map(|f| {
+            let l = m.face_vertices(f);
+            [pt(l[0].get()), pt(l[1].get()), pt(l[2].get())]
+        })
+        .collect();
+    let mut r = sm_testkit::surf3::SplitMix64(0x0616_A106_0000_0000);
+    let mut sc = Scratch::new();
+    let (mut n, mut bad) = (0usize, Vec::new());
+    for i in 0..4000usize {
+        let f = faces[(i * 7919) % faces.len()];
+        let (mut a, mut b) = (0.5 * (r.unit() + 1.0), 0.5 * (r.unit() + 1.0));
+        if a + b > 1.0 {
+            (a, b) = (1.0 - a, 1.0 - b);
+        }
+        let q = along(along(f[0], sub(f[1], f[0]), a), sub(f[2], f[0]), b);
+        let nrm = unit(cross(sub(f[1], f[0]), sub(f[2], f[0])));
+        let d = unit(along(perp(nrm, &mut r), nrm, if i % 2 == 0 { 1e-9 } else { 1e-10 }));
+        let p0 = along(q, d, -s * (0.15 + 0.15 * 0.5 * (r.unit() + 1.0)));
+        if !(p0[0].abs() < s && p0[1].abs() < s && p0[2] > 0.0 && p0[2] < s) {
+            continue;
+        }
+        let Some((_, len)) = hull.clip(p0, d) else { continue };
+        n += 1;
+        if let Some(w) = wrong(&t, p0, d, len, &mut sc) {
+            bad.push(w);
+        }
+    }
+    assert!(bad.is_empty(), "{} of {n} rays failed, first: {:?}", bad.len(), &bad[..bad.len().min(3)]);
+}
+
+/// The same tetrahedra with the coordinates times `s`.
+fn scaled(m: &ReferenceMesh, s: f64) -> ReferenceMesh {
+    let pts: Vec<V3> = (0..m.vertex_count()).map(|v| [m.coords().x[v] * s, m.coords().y[v] * s, m.coords().z[v] * s]).collect();
+    let cells: Vec<[V3; 4]> = (0..m.cell_count())
+        .map(|c| {
+            let vs: std::collections::BTreeSet<usize> =
+                m.cell_faces(CellIx::new(c)).iter().flat_map(|sf| m.face_vertices(sf.face()).iter().map(|v| v.get())).collect();
+            let mut k = vs.into_iter().map(|v| pts[v]);
+            std::array::from_fn(|_| k.next().expect("four corners"))
+        })
+        .collect();
+    tets(&cells)
 }
