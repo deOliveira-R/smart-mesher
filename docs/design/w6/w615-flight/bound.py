@@ -162,7 +162,7 @@ def judge_leg(ref, steps, status, ncross, runs, B):
 
 
 def failed(j):
-    return j["lost"] or j["wrong"] or j["chord"] or j["repeat"] or j.get("midend", False)
+    return j["lost"] or j["wrong"] or j["chord"] or j["repeat"] or j.get("midend", False) or j.get("noface", False)
 
 
 def start_class(M, P0, d):
@@ -191,13 +191,15 @@ def tri_normal(M, f, p):
     return n if dot3(n, M.faces[f].nrm) > 0 else mul3(n, -1.0)
 
 
-def walk_line(M, spec, rule, cell, B, cache, tri_mirror=False):
+def walk_line(M, spec, rule, cell, B, cache, tri_mirror=False, max_legs=MAX_LEGS, zero_limit=3):
     """One ray from `cell`, mirrored at the boundary if spec['reflect']. Returns (judgement, legs, adm) or 'skip'.
-    tri_mirror (diagnosis only, mirrordiag.py): mirror about the triangle that is hit, not the face's mean plane."""
+    tri_mirror, max_legs, zero_limit: diagnosis only (mirrordiag.py): mirror about the triangle that is hit, not the face's
+    mean plane; walk further than the judge does. A reflect leg that ends with no boundary face has no wall to be mirrored
+    on: the reflected ray is dropped, which fails (`noface`)."""
     st = today.St(cell, spec["P0"], spec["d"])
     step = run.RULES[rule]
     zero_legs, adm = 0, False
-    for leg in range(MAX_LEGS):
+    for leg in range(max_legs):
         o, d = st.pos, st.dir
         ref = get_ref(M, cache, o, d)
         steps, status, nc, runs = run.run_ray(M, step, st)
@@ -222,15 +224,18 @@ def walk_line(M, spec, rule, cell, B, cache, tri_mirror=False):
             j["short"] = miss if miss > 1e-9 else 0.0
         if "q" in spec:  # a `touch_hull` line: did the walk END at the touch point?
             j["attouch"] = status == "end" and abs(math.fsum(l for _, l in steps) - norm3(sub3(spec["q"], spec["P0"]))) <= 1e-9
+        j["nofaceray"] = status == "end" and st.entry == NONE
         j.update(start=cell, leg=leg, o=o, d=d, trk=run.fmt_seq(merge_thresh(steps, 1e-9)),
                  ref="admissible" if isinstance(ref, tuple) else run.fmt_seq(ref.seq))
         if failed(j) or not spec["reflect"] or status != "end":
             break
         f = st.entry
         if f == NONE or M.faces[f].right != NONE:
+            j["noface"] = True
+            j["info"] = "no face to mirror on"
             break
         zero_legs = zero_legs + 1 if math.fsum(l for _, l in steps) <= 1e-9 else 0
-        if zero_legs >= 3:
+        if zero_legs >= zero_limit:
             j["repeat"] = True  # bouncing at a point without advancing
             j["info"] = "corner bounce"
             break
@@ -258,7 +263,7 @@ def task(a):
     R = max(abs(x) for v in M.verts for x in v)
     B = 8 * EPS * max(R, 1.0)
     case = f"{g}/{w}/{o}"
-    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, midin=0, midout=0, leave=0, missing=0.0,
+    acc = {r: dict(lines=0, fail=0, lost=0, wrong=0, chord=0, repeat=0, midend=0, skip=0, adm=0, midface=0, short=0, attouch=0, midin=0, midout=0, leave=0, noface=0, nofaceray=0, missing=0.0,
                    first=None) for r in rules}
     gen_none = 0
     starts = {}  # (before, after, events) -> {rule: [judged, failing, rays short of length]}
@@ -273,7 +278,7 @@ def task(a):
         cls = start_class(M, spec["P0"], spec["d"]) if kind.startswith("start_boundary") else None
         for rule in rules:
             worst, skip, adm, midend, miss = None, False, False, False, 0.0
-            midin = midout = False
+            midin = midout = noface = nofaceray = False
             for c in spec["starts"]:
                 res = walk_line(M, spec, rule, c, B, cache)
                 if res == "skip":
@@ -283,9 +288,11 @@ def task(a):
                 adm |= am
                 midend |= j.get("midend", False)  # over ANY start cell, as `fail`
                 miss = max(miss, j["short"])
+                noface |= j.get("noface", False)
+                nofaceray |= j.get("nofaceray", False)
                 midin |= j.get("midin", False)
                 midout |= j.get("midout", False)
-                key = (failed(j), j["lost"], j["wrong"], j["repeat"], j["chord"], j.get("midend", False))
+                key = (failed(j), j["lost"], j["wrong"], j["repeat"], j["chord"], j.get("midend", False), j.get("noface", False))
                 if worst is None or key > worst[0]:
                     worst = (key, j)
             x = acc[rule]
@@ -298,6 +305,8 @@ def task(a):
             x["fail"] += failed(j)
             x["attouch"] += failed(j) and bool(j.get("attouch"))
             x["midend"] += midend
+            x["noface"] += noface
+            x["nofaceray"] += nofaceray
             x["midin"] += midin
             x["midout"] += midout
             x["short"] += miss > 0
@@ -313,7 +322,7 @@ def task(a):
                 x[f] += bool(j[f])
             if failed(j) and x["first"] is None:
                 x["first"] = dict(case=case, seed=seed, kind=kind, i=i, P0=spec["P0"], d=spec["d"], start=j["start"],
-                                  leg=j["leg"], leg_o=j["o"], leg_d=j["d"], what=[f for f in ("lost", "wrong", "chord", "repeat", "midend") if j.get(f)],
+                                  leg=j["leg"], leg_o=j["o"], leg_d=j["d"], what=[f for f in ("lost", "wrong", "chord", "repeat", "midend", "noface") if j.get(f)],
                                   info=j["info"], err=j["err"], ref=j["ref"], trk=j["trk"])
     return a, acc, gen_none, h.hexdigest(), starts
 
@@ -336,7 +345,7 @@ def class_rows(table, fields, rows, rules, key):
                             x[f] += table[(key[0], k, r)][f]
                             t[f] += table[(key[0], k, r)][f]
             cells.append("-" if not x else f"{x['lines']} / {x['fail']} ({x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / "
-                         f"{x['midend']}); left {x['leave']}")
+                         f"{x['midend']} / {x['noface']}); left {x['leave']}")
         if any(c != "-" for c in cells):
             out.append(f"| {name} | " + " | ".join(cells) + " |")
     return out
@@ -415,7 +424,7 @@ def report(head, results):
     results.sort(key=lambda x: x[0])
     agg, tot, firsts, none, hulls = {}, {}, {}, {}, {}
     hl = hashlib.sha256()
-    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout", "leave")
+    fields = ("lines", "fail", "lost", "wrong", "chord", "repeat", "midend", "skip", "adm", "midface", "short", "attouch", "midin", "midout", "leave", "noface", "nofaceray")
     split, stab = {}, {}  # per kind on (a)-(e) and on (f); the start classes
     for (g, w, o, s, k, lo, hi, _r), acc, gn, h, starts in results:
         hl.update(h.encode())
@@ -449,10 +458,10 @@ def report(head, results):
             if v["first"] and (first, r) not in firsts:
                 firsts[(first, r)] = v["first"]
     cell = lambda x: "-" if not x or not (x["lines"] or x["skip"]) else (
-        f"{x['lines']} / {x['fail']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['midend']} / {x['skip']} / {x['adm']}")
+        f"{x['lines']} / {x['fail']} / {x['lost']} / {x['wrong']} / {x['chord']} / {x['repeat']} / {x['midend']} / {x['noface']} / {x['skip']} / {x['adm']}")
     out = [f"# W6-16 BOUND results (geoms {head['geoms']}, warps {head['warps']}, offsets {head['offsets']}, seeds {head['seeds']}, n {head['n']})", "",
-           "Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong cell / chord (or outside distance) off / "
-           "repeated / lines in a surface that END or ENTER away from a critical point / skipped (reference only: a chord within a "
+           "Each cell: judged lines / FAILING lines (any of the next six) / lost / wrong cell / chord (or outside distance) off / "
+           "repeated / lines in a surface that END or ENTER away from a critical point / reflected lines with no face to mirror on / skipped (reference only: a chord within a "
            "factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).", "",
            "| kind | " + " | ".join(rules) + " | not generated |", "|---|" + "---|" * (len(rules) + 1)]
     for k in kinds:
@@ -467,6 +476,10 @@ def report(head, results):
                         for r in rules)]
     out += ["", "Of the lines in a surface away from a critical point: END there / ENTER there (a line may do both): "
             + ", ".join(f"{r}: {tot.get(('all', r), {}).get('midout', 0)} / {tot.get(('all', r), {}).get('midin', 0)}" for r in rules)]
+    out += ["", "Rays that end with NO boundary face reported (any start cell; a ray outside the mesh has none to report; fails only "
+            "on a reflected line, in the column above), by kind: "
+            + "; ".join(f"{r}: " + (", ".join(f"{k} {agg[(k, r)]['nofaceray']}" for k in kinds if agg.get((k, r), {}).get('nofaceray')) or "none")
+                        for r in rules)]
     touch = [k for k in kinds if k.startswith("touch_hull") and any((k, r) in agg for r in rules)]
     if touch:
         out += ["", "`touch_hull` lines (`inside`, `enter`: geometries e and f; `graze`, `cross`: every geometry): judged / failing / "
@@ -499,7 +512,7 @@ def report(head, results):
         if not rows:
             continue
         out += ["", f"Geometries {where}, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / "
-                "repeated / ends or enters mid-face); of the failing, `left` = the mesh is just behind the start and the outside just ahead",
+                "repeated / ends or enters mid-face / no face to mirror on); of the failing, `left` = the mesh is just behind the start and the outside just ahead",
                 "", "| class | " + " | ".join(rules) + " |", "|---|" + "---|" * len(rules)]
         out += class_rows(split, fields, rows, rules, (where,))
     both = {}

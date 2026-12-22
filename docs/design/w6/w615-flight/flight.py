@@ -334,10 +334,10 @@ def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False, force=False
         dec = (decide_v1 if mode == 1 else decide_v2)(M, st, line, c, fresh)
     kind = dec[0]
     if kind == "miss":  # nothing of the mesh ahead: a boundary step of length 0 through the face the ray leaves at pos
-        if c != NONE:
-            f = leaving_face(M, line, dec[1])
-            if f != NONE:
-                st.entry = f
+        # the face reported is that face or NONE, never what `entered_via` held before (after a mirror: the face just
+        # mirrored on, which the caller would mirror on again)
+        st.entry = leaving_face(M, line, dec[1]) if c != NONE else NONE
+        st.etri = None
         st.fv = 0
         return 0.0, "boundary"
     if kind == "enter":
