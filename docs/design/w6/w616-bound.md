@@ -10,7 +10,8 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
 * **Zero** on the reviewers' scripts (audit 0 of 1,728 at both deltas; gate model 0 of 32 at inset 0 and 1e-12) and on the
   existing full run of the four geometries (420,196 lines libm-free; 419,987 libm).
 * **No line returns an error** from `flight2x` on any of the 619,814 new lines, **but 58 reflected rays are dropped with no
-  face to mirror on** (class 4), and 57,399 of the lines fail (today's
+  face to mirror on** (class 4; this counts only the lines the harness mirrors: behind a reflective wall the other rays of
+  section 2 d2 (iii) would be dropped too), and 57,399 of the lines fail (today's
   rule: 180,426, of which 120,944 lost). Classes (a line may be in the mid-face and the cell-to-cell class: 114 are):
   1. **A visit of length 0 of the perturbed surface at a hull point the line holds exactly** (section 8.1), whether the
      exact line touches or crosses there, on convex hulls too: 23,495 lines (23,118 of the 93,190 exact `touch_hull`
@@ -24,8 +25,8 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
      (`d . n == 0`) most of them get no further: of 1,986 sampled, 721 bounce at that point without advancing and 1,066
      are dropped with no face to mirror on.
   3. 967 changes of side from cell to cell in the middle of a face the line runs in (section 8.3).
-  4. **Mirrored rays on warped reflective faces** (section 8.2), on (e) and (f): 94 `repeated` (18 and 76; 34 of them never
-     advance) and 58 `noface` (12 and 46: the reflected ray is dropped). Before stage 8 this class read "130 `repeated`":
+  4. **Mirrored rays on warped reflective faces** (section 8.2), on (e) and (f): 94 `repeated` (18 and 76; 34 of them make
+     20 mirrored legs of length 0 in a row) and 58 `noface` (12 and 46: the reflected ray is dropped). Before stage 8 this class read "130 `repeated`":
      the harness mirrored on the old face where the rule finds none.
   5. **A ray that LEAVES the mesh at its start** (mesh just behind, outside just ahead) ends there; the reference, which
      looks only forward, demands a later re-entry: 303 lines on (f) (section 8.4). Whether that is a failure depends on a
@@ -47,7 +48,7 @@ Earlier versions of this document did not run `start_boundary`, `enter_outside` 
 | 6 | second review: `graze` contacts on the convex geometries and at warp 0, a `cross` kind (the line enters at a hull point) | done: jobs `20261222-140838-w616-BOUNDrev3-full`, `20261222-140851-w616-BOUNDrev3-rest`. The rule and the judge are unchanged; lines, their generator and one harness length (below) changed |
 
 | 7 | third review: every kind on geometry (f); start lines classed by what is behind and ahead; the leave-at-start case named; section 8.1's filter; diagnosis of the mirror repeats | done: jobs `20261222-184704-w616-BOUND5-abcd`, `20261222-184712-w616-BOUND5-ef` (c3d-standard-8), code `5fa4e252` (rule and judge unchanged; `bound.py` and new `mirrordiag.py`) |
-| 8 | fourth review: the face a ray of length 0 reports, the same in text and harness (section 2); a reflected leg with no face fails; sections 8.2 and 8.3 restated | done: jobs `20261222-213449-w616-BOUNDface2-abcd` (c3d-standard-8), `20261222-220540-w616-BOUNDface3-ef` (c3d-standard-4), code `ce38ef5c`. The rule's text is unchanged; harness and judge changed |
+| 8 | fourth review: the face a ray of length 0 reports, the same in text and harness (section 2); a reflected leg with no face fails; sections 8.2 and 8.3 restated | done: jobs `20261222-213449-w616-BOUNDface2-abcd` (c3d-standard-8), `20261222-220540-w616-BOUNDface3-ef` (c3d-standard-4), code `ce38ef5c`. The rule is unchanged: section 2 now states the no-face case and the state after d2; harness and judge changed |
 
 From `docs/design/w6/w615-flight/`: `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set (a few
 minutes on a laptop, every kind); `sh w616.sh <outdir> <jobs>` adds the full runs (hours on a laptop; the cloud runs
@@ -68,7 +69,8 @@ Stage 7 in the harness: `bound.py` leaves out only `audit`/`gate` (geometry (b))
 hull and `in_face` on a warped (f) (no planar face there). Every other kind runs on every geometry. The lines of (a) to (e)
 are the same (the seeds are per case): their per-geometry rows are equal, in every column, to those of BOUND 19.
 
-**The full `bound.py` run, split by geometry** (each about 4,000 s on c3d-standard-8 with what else its job ran), then
+**The full `bound.py` run, split by geometry** (at stage 8: 5,283 s for the (a) to (d) job with `extra.py` and `mirror0.py`
+on c3d-standard-8, 7,882 s for the (e), (f) job with `mirrordiag.py`, warp 0 and quick on c3d-standard-4), then
 merged; `--merge` prints what one run would (checked byte for byte on the quick set):
 
 ```
@@ -131,6 +133,8 @@ not rewritten, the cell of the state is not changed, `flight_valid = 0`, `entere
 face chosen below or NONE, never what it held before.**
 
 * state in the OUTSIDE: `entered_via` = NONE. No face.
+* (step 1c, for comparison: the zero-length step into the candidate cell is a FACE step with `entered_via` = NONE,
+  `entered_tri` = none, `flight_valid = 0`, `pos = fl(o + 0 uf)`.)
 * state in a cell, choose the face. Candidates: the boundary faces that have a fan triangle within `tol` of `pos`. (i) The
   face of the last LEAVING boundary event behind START (last in the total order), if it is a candidate and `d . n > 0` for
   its plane normal `n` (the face's mean plane, pointing out of the mesh: `f_plane`). (ii) Else the candidate with the
@@ -142,8 +146,17 @@ face chosen below or NONE, never what it held before.**
 
 (ii) is needed where the perturbed line passes just outside a hull edge and crosses NEITHER face (forced by
 `reflect/edge` on geometry (a), offset, seed 1, line 2: without it the mirrored ray bounced for ever on the edge x = 99.1,
-y = 98.7). (iii) is reached where `d` goes out through a fan triangle of a WARPED face whose mean plane says `d . n <= 0`
-(section 8.2). Witness: f/0.05/offset, seed 1, `reflect/edge`, line 80. After the first mirror, on face 2, `d` points
+y = 98.7).
+
+**Two ways into (iii)**, that is, no candidate has `d . n > 0`. Start lines that end this way in the full run (lines,
+any start cell, the kinds that are not mirrored): 13,575.
+
+* **The line is tangent to, or lies in, a boundary face**, so the ray does not leave through a face in any useful sense.
+  This needs no warped face: 11,378 of the 13,575 are on (a) to (d), which have none, all `start_boundary/*/tan` or
+  `in_face/start` lines. The other 2,197 are on (e) and (f) (mostly `tan` and `in_face`, also `tantilt` and 11 `in` or
+  `out` starts, 4 of them `out`; which of the two ways each takes was not checked).
+* **`d` leaves through a fan triangle of a WARPED face whose mean plane says `d . n <= 0`** (the 58 mirrored lines of
+  section 8.2). Witness: f/0.05/offset, seed 1, `reflect/edge`, line 80. After the first mirror, on face 2, `d` points
 into face 2 (`d . n = -0.35`) and out through triangle 3 of face 99 (+0.020); the mean plane of face 99 gives -0.009
 (walked with the harness's mirror; with the mirror about the hit triangle the fourth review measured -0.37, +0.016 and
 -0.012, and the outcome is the same).
@@ -160,7 +173,8 @@ failing chord or cell into a passing one: the exact reference has no chord there
 against its own reference.
 
 **Question for the orchestrator:** should (iii) be a typed error (a lost particle with its cause) rather than a boundary
-step with no face? Today's `StepEnd::Boundary` carries a face, a surface and an action.
+step with no face? Today's `StepEnd::Boundary` carries a face, a surface and an action. An error there would also turn the
+vacuum starts above (13,575 lines) into lost rays, among them `out` starts, which must end without a lost ray.
 
 **Why the cell and the outside agree.** On the perturbed surface every event is one object with one place in one order.
 An interior event is in two cells' lists with opposite senses, so in the sum of `net(c)` over ALL cells it cancels:
@@ -550,11 +564,11 @@ were among the 130 and 22 were not flagged at all. With the harness doing what s
 
 1. `step_once` mirrors about the face's mean plane (`f_plane`), the surface is the fan. A grazing ray that hits a triangle
    tilted against the mean plane can be mirrored to a direction that still points OUT through that triangle: the next leg
-   has length 0, is mirrored back, and so on. Today's tracker has the same mirror (103 lines flagged `repeated` under
+   has length 0, is mirrored back, and so on. First: e/0.00775/offset, seed 3, `reflect/apex`, line 86. Today's tracker has the same mirror (103 lines flagged `repeated` under
    today's rule: 22 on (e), 81 on (f)).
 2. **This rule's own choice of face (d2) is part of it:** it tests the mean plane (`d . n > 0`), not the triangle, and so
    reports NONE where `d` leaves through a fan triangle. That is so in all 58: with the face chosen by the triangles none
-   of them is without a face.
+   of them is without a face (on (e), for one: e/0.05/offset, seed 2, `reflect/apex`, line 53).
 
 **The judge's flag (three mirrored legs of length 0 in a row, unchanged) is not proof of a loop.** `mirrordiag.py`
 continues the flagged lines for up to 60 legs, "stuck" meaning 20 legs of length 0 in a row. Of the 94 `repeated`, with
