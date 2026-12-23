@@ -18,7 +18,7 @@ crossing parameter of every crossed triangle as a rational and the order of even
 from core import *
 from today import St, Lost, exit_convex, exit_generic, tri_t_float
 import today
-from lines import near_cells
+from lines import near_cells, closest_on_triangle
 
 
 def line_of(st, o, d):
@@ -49,10 +49,24 @@ def valid(M, st, relax):
     if st.entry == NONE:
         if not relax:   # as written: entered_via must be a face of the cell (a located start has none)
             return False
-    elif st.entry not in M.cell_faces[st.cell]:
+    elif st.cell == NONE or st.entry not in M.cell_faces[st.cell]:
         return False
     line = line_of(st, st.fo, st.fdir)
     return tuple(st.pos) == pos_at(line, st.ft)
+
+
+def entered(M, st):
+    """W6-16: a held line is only usable in the cell its consumed event ENTERS (or, with none consumed, the cell that holds
+    the line at its origin). Without it a caller that writes another cell and leaves `pos` bit for bit (a delta jump
+    shorter than an ulp onto a face, then `locate` naming the other side) makes the walk look for the exit of a cell it
+    never entered: `lost:NoExit`, 41 of 14,350 jumps of the full extra run."""
+    if st.cell == NONE:
+        return True
+    line = line_of(st, st.fo, st.fdir)
+    line.sos = True
+    if st.etri is None:
+        return inside_v2(M, line, st.cell)
+    return st.etri[0] == st.entry and any((e.f, e.j) == st.etri and not e.out for e in events_of(M, line, st.cell))
 
 
 class Ev:
@@ -189,6 +203,95 @@ def decide_v2(M, st, line, c, fresh):
     return ("exit", e.s, e.f, e.j, e.s, None)
 
 
+def total_order(M, line, ev):
+    """Sort events by exact parameter, equal parameters by the parameter on the perturbed surface."""
+    ev.sort(key=lambda e: e.s)
+    i = 0
+    while i < len(ev):
+        k = i
+        while k + 1 < len(ev) and ev[k + 1].s == ev[i].s:
+            k += 1
+        if k > i:
+            ev[i:k + 1] = sorted(ev[i:k + 1], key=lambda e: M.tri_s_eps(line, e.f, e.j))
+        i = k + 1
+    return ev
+
+
+def behind_start(M, line, e):
+    """The event is behind the origin of the line (on the perturbed surface when its parameter is exactly 0)."""
+    return e.s < 0 or (e.s == 0 and M.tri_s_eps(line, e.f, e.j) < 0)
+
+
+# ---- W6-16: the outside as one more cell -------------------------------------------------------------------------
+
+def boundary_events(M, line):
+    """The events of the OUTSIDE on the line: the crossings of the boundary faces (right == NONE). `out` keeps the
+    mesh's sense (True = the line leaves the mesh). The same (f, j, s) as in the list of the face's left cell."""
+    r = line.cache.get("bnd")
+    if r is None:
+        ev = []
+        for fa in M.faces:
+            if fa.right != NONE:
+                continue
+            for j, along in M.crossings(line, fa.ix):
+                ev.append(Ev(M.tri_s(line, fa.ix, j), fa.ix, j, along))
+        r = line.cache["bnd"] = total_order(M, line, ev)
+    return r
+
+
+def enter_ahead(M, line):
+    """The line is in no candidate cell at its origin: it is outside. The first boundary event ahead enters the mesh,
+    or there is none and the ray ends at once."""
+    ev = boundary_events(M, line)
+    behind = [e for e in ev if behind_start(M, line, e)]
+    if sum(1 if not e.out else -1 for e in behind) != 0:
+        raise Lost("Candidates")  # the line IS inside the mesh, in a cell the candidates missed
+    for e in ev:
+        if not behind_start(M, line, e):
+            if e.out:
+                raise Lost("Sense")
+            return ("enter", e.s, e.f, e.j)
+    last = NONE
+    for e in behind:
+        if e.out:
+            last = e.f
+    return ("miss", last)
+
+
+def leaving_face(M, line, last):
+    """The boundary face a ray that has no length in the mesh leaves through at its origin (only for the caller's boundary
+    action, e.g. the mirror: no chord and no cell depends on it). Candidates: the boundary faces within `tol` of the
+    origin (`tol` = tol.linear, as `locate` uses it). Among them: `last`, the face of the last exit behind the origin;
+    else (the perturbed line passes outside a hull edge and crosses neither face) the face whose plane normal n has the
+    largest d.n > 0, lowest id on a tie; else none."""
+    near = []
+    for fa in M.faces:
+        if fa.right == NONE and any(norm3(sub3(line.o, closest_on_triangle(line.o, *t.pts))) <= TOL for t in fa.tris):
+            near.append(fa.ix)
+    if last in near and dot3(M.faces[last].nrm, line.d) > 0:
+        return last
+    out = [(-dot3(M.faces[f].nrm, line.d), f) for f in near if dot3(M.faces[f].nrm, line.d) > 0]
+    return min(out)[1] if out else NONE
+
+
+def decide_b(M, st, line, c, fresh):
+    """flight2x with the boundary of the mesh (W6-16). Inside cells it is decide_v2. A fresh line is in the cell the
+    state names, else in one of the cells near the point, else outside; it never walks through events behind its start."""
+    if not fresh:
+        return decide_v2(M, st, line, c, False) if c != NONE else enter_ahead(M, line)
+    if c != NONE:
+        behind = [e for e in events_of(M, line, c) if behind_start(M, line, e)]
+        net = sum(1 if not e.out else -1 for e in behind)
+        if net == 1:
+            return decide_v2(M, st, line, c, True)
+        if net != 0:
+            raise Lost("Parity")
+    for n2 in near_cells(M, line.o, TOL):
+        if n2 != c and inside_v2(M, line, n2):
+            return ("relocate", NONE, n2)
+    return enter_ahead(M, line)
+
+
 def inside_v2(M, line, c):
     """Is the line inside cell c at its start point (parameter 0, ties by the perturbation)? Exact."""
     net = 0
@@ -198,13 +301,13 @@ def inside_v2(M, line, c):
     return net == 1
 
 
-def step_flight(M, st, max_dist, mode, relax, allc=False):
+def step_flight(M, st, max_dist, mode, relax, allc=False, bnd=False, force=False):
     c, d = st.cell, st.dir
-    if allc and not M.any_nonplanar:  # a mesh with only planar faces never runs the rule: today's tracker, bit for bit
+    if allc and not M.any_nonplanar and not force:  # a mesh with only planar faces never runs the rule: today's tracker, bit for bit
         return today.step_today(M, st, max_dist)
-    if not M.nonplanar_cell[c] and not allc:
+    if not allc and not M.nonplanar_cell[c]:
         return planar_cell_step(M, st, max_dist, mode)
-    fresh = not valid(M, st, relax)
+    fresh = not valid(M, st, relax) or (bnd and not entered(M, st))
     if fresh:
         st.fv = 0
         line = line_of(st, st.pos, d)
@@ -212,7 +315,10 @@ def step_flight(M, st, max_dist, mode, relax, allc=False):
         st.fs, st.etri = None, None
     else:
         line = line_of(st, st.fo, st.fdir)
-    if mode == 3:
+    line.sos = bnd
+    if bnd:
+        dec = decide_b(M, st, line, c, fresh)
+    elif mode == 3:
         # ablation: the clusters and nets of flight1 for the decision, the exact start (parity, relocation) of flight2
         dec = None
         if fresh:
@@ -227,6 +333,26 @@ def step_flight(M, st, max_dist, mode, relax, allc=False):
     else:
         dec = (decide_v1 if mode == 1 else decide_v2)(M, st, line, c, fresh)
     kind = dec[0]
+    if kind == "miss":  # nothing of the mesh ahead: a boundary step of length 0 through the face the ray leaves at pos
+        # the face reported is that face or NONE, never what `entered_via` held before (after a mirror: the face just
+        # mirrored on, which the caller would mirror on again)
+        st.entry = leaving_face(M, line, dec[1]) if c != NONE else NONE
+        st.etri = None
+        st.fv = 0
+        return 0.0, "boundary"
+    if kind == "enter":
+        _, s, f, j = dec
+        t = max(float(s), st.ft)
+        length = (t - st.ft) * line.un
+        if length > max_dist:
+            st.ft = st.ft + max_dist / line.un
+            st.pos = pos_at(line, st.ft)
+            st.fv, st.fo, st.fdir = 1, line.o, tuple(d)
+            st.cell, st.entry, st.etri = NONE, NONE, None
+            return max_dist, "limit_out"
+        st.cell, st.entry = M.faces[f].left, f
+        set_flight(M, st, line, t, f, j, s, allc)
+        return length, "enter"
     if kind == "relocate":
         _, f, n2 = dec
         st.cell, st.entry, st.fv = n2, f, 0   # a zero-length step; the next step decides afresh in the cell found
@@ -337,5 +463,8 @@ RULES = {
     "flight1r": lambda M, st, md: step_flight(M, st, md, 1, True),
     "flight1rl": lambda M, st, md: step_flight(M, st, md, 3, True),
     "flight2": lambda M, st, md: step_flight(M, st, md, 2, True),
-    "flight2x": lambda M, st, md: step_flight(M, st, md, 2, True, True),
+    "flight2x_w615": lambda M, st, md: step_flight(M, st, md, 2, True, True),  # the rule of W6-15, no boundary case
+    "flight2x": lambda M, st, md: step_flight(M, st, md, 2, True, True, True),
+    # not a rule of the proposal: flight2x run on an all-planar mesh too (the warp-0 control of the RULE; the tracker would not)
+    "flight2x_forced": lambda M, st, md: step_flight(M, st, md, 2, True, True, True, True),
 }

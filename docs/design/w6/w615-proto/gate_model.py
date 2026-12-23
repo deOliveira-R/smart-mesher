@@ -8,6 +8,7 @@ import today, run
 from reference import locate_exact
 from lines import near_cells
 import audit1728 as A
+from angles import GATE
 rule = sys.argv[1]
 inset = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0  # start this far inside the hull (0: on the boundary, as the gate does)
 step = run.RULES[rule]
@@ -18,8 +19,7 @@ for delta in (0.02, 0.2):
         if f.right == NONE: continue
         ap, nrm = f.apex, f.nrm
         u = unit3(cross3(nrm, (0.0, 0.0, 1.0))); v = cross3(nrm, u)
-        th = 0.3
-        tang = unit3(add3(mul3(u, math.cos(th)), mul3(v, math.sin(th))))
+        tang = unit3(add3(mul3(u, GATE[0]), mul3(v, GATE[1])))  # 0.3 rad, as bits (angles.py)
         off = lambda p, k: add3(p, mul3(nrm, k))
         cases = [("A", ap, unit3(off(tang, 1e-3))), ("B", off(ap, 1e-3), tang), ("B'", off(ap, -1e-3), tang), ("inplane", ap, tang)]
         for name, o, d in cases:
