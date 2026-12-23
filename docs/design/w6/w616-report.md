@@ -90,63 +90,69 @@ Section 5. The reviewer's three notes were put into the document by this combine
 
 ## 2. The flight-line rule side by side
 
-`flight2x` is the rule. "Own line" is the line through `o` and `fl(o + d)`; "true ray" is `(o, d)`. "Lost" is an error
-return; a ray that ends too early without an error is in "fail", not in "lost".
+How to read the table:
 
-**2a. Constructed meshes, per line kind** (failing / judged). The model column is `w616-bound.md` section 4 (100 lines
-per case, warped meshes, own line). The compiled column is the dump replayed bit for bit (8 lines per case; flat meshes with the
-rule forced on are included), summed here from `w616-flight-rs/results/w616-truth.txt`. **A zero is a zero of that
-sample:** with more lines, 5 of the 43 kinds that show 0 on the own line do fail.
+- `flight2x` is the rule. It walks the line through `o` and `fl(o + d)` ("own line"); the ray it is given is `(o, d)` ("true
+  ray"). "Lost" is an error return. A ray that ends too early without an error counts as failing, not as lost.
+- Constructed meshes: **failing / judged**. The model columns are `w616-bound.md` section 4 (100 lines per case, warped
+  meshes, own line). The compiled columns are lines the compiled rule replays bit for bit (8 per case; flat
+  meshes with the rule forced on are included), summed here from `w616-flight-rs/results/w616-truth.txt`. Today's tracker on
+  these lines is its Python model.
+- **A zero is a zero of that sample.** With more lines, 5 of the 43 kinds that show 0 on the own line do fail (a run of the
+  Python model, `20261223-100844-w616-rust-s1z`, not replayed by the compiled rule).
+- Other meshes: the compiled rule in the test tree beside the real tracker. "Pairs" are lines or traces with two zero-length
+  steps in a row; **the judges of those sets count them as failures**, the judge of the constructed meshes mostly does not.
 
-| Line kind | Model: today | Model: rule | Compiled: rule, own line | Compiled: rule, true ray | Today (Python), true ray |
-|---|---|---|---|---|---|
-| 11 kinds of the W6-15 full run | see `w616-bound.md` 4b | 0 / 420,196 | 0 / 49,192 | 6,882 / 49,192 | 23,158 / 49,193 |
-| audit lines | 3,590 / 6,894 | 0 / 6,894 | 83 / 8,622 (all flat, forced) | 1,428 / 8,622 | 4,652 / 8,622 |
-| gate cases | 74 / 96 | 0 / 96 | 10 / 120 (all flat, forced) | 10 / 120 | 86 / 120 |
-| start on the boundary, inward | 15,084 / 57,600 | 13 / 57,600 | 0 / 1,920 | 1 / 1,920 | 429 / 1,920 |
-| start on the boundary, outward | 14,228 / 57,600 | 14 / 57,600 | 0 / 1,920 | 0 / 1,920 | 387 / 1,920 |
-| start on the boundary, tangent | 30,622 / 57,599 | 18,963 / 57,599 | 685 / 1,920 | 730 / 1,920 | 888 / 1,920 |
-| start on the boundary, tangent + tilt | 17,542 / 57,512 | 310 / 57,512 | 10 / 1,917 | 21 / 1,917 | 480 / 1,917 |
-| entry from outside | 12,498 / 115,197 | 550 / 115,197 | 18 / 3,840 | 272 / 3,840 | 402 / 3,840 |
-| reflection | 17,028 / 57,600 | 153 / 57,600 | 7 / 1,920 | 34 / 1,920 | 480 / 1,920 |
-| line in a planar face | 11,009 / 24,000 | **14,278** / 24,000 | **504** / 832 | **504** / 832 | 379 / 832 |
-| hull contact, exact: inside | 4,161 / 9,818 | 3,667 / 9,818 | 109 / 259 | 109 / 259 | 116 / 259 |
-| hull contact, exact: enter | 4,214 / 7,111 | 3,238 / 7,111 | 86 / 193 | 86 / 193 | 101 / 193 |
-| hull contact, exact: graze | 16,195 / 33,138 | 16,144 / 33,138 | 539 / 1,074 | 539 / 1,074 | 539 / 1,074 |
-| hull contact, exact: cross | 1,329 / 43,123 | 69 / 43,123 | 1 / 1,437 | 1 / 1,437 | 44 / 1,437 |
-| hull contact, near miss: inside, enter, graze | 15,855 / 49,511 | 0 / 49,511 | 0 / 1,490 | 501 / 1,518 | 594 / 1,518 |
-| hull contact, near miss: cross | 16,997 / 43,015 | 0 / 43,015 | 0 / 1,436 | **468** / 1,439 | 133 / 1,439 |
-| **boundary kinds, all / whole dump, all** | 180,426 / 619,814 | **57,399** / 619,814 | **2,052** / 78,092 | **11,586** / 78,123 | 32,868 / 78,124 |
-| lost (error return) in the last row | 120,944 | 0 | 0 | 0 | 22,255 |
+| Mesh, lines | Today, same lines as the model | Rule, model | Today, same lines as compiled (constructed: true ray) | Rule compiled, own line | Rule compiled, true ray | What remains with the rule |
+|---|---|---|---|---|---|---|
+| Constructed: 11 kinds of the W6-15 full run | see `w616-bound.md` 4b | 0 / 420,196 | 23,158 / 49,193 | 0 / 49,192 | 6,882 / 49,192 | only the true-ray failures |
+| Constructed: audit lines | 3,590 / 6,894 | 0 / 6,894 | 4,652 / 8,622 | 83 / 8,622 (all flat, forced) | 1,428 / 8,622 |  |
+| Constructed: gate cases | 74 / 96 | 0 / 96 | 86 / 120 | 10 / 120 (all flat, forced) | 10 / 120 |  |
+| Constructed: start on the boundary, inward | 15,084 / 57,600 | 13 / 57,600 | 429 / 1,920 | 0 / 1,920 | 1 / 1,920 | silent losses at hull points |
+| Constructed: start on the boundary, outward | 14,228 / 57,600 | 14 / 57,600 | 387 / 1,920 | 0 / 1,920 | 0 / 1,920 |  |
+| Constructed: start on the boundary, tangent | 30,622 / 57,599 | 18,963 / 57,599 | 888 / 1,920 | 685 / 1,920 | 730 / 1,920 | mid-face ends and entries |
+| Constructed: start on the boundary, tangent + tilt | 17,542 / 57,512 | 310 / 57,512 | 480 / 1,917 | 10 / 1,917 | 21 / 1,917 |  |
+| Constructed: entry from outside | 12,498 / 115,197 | 550 / 115,197 | 402 / 3,840 | 18 / 3,840 | 272 / 3,840 |  |
+| Constructed: reflection | 17,028 / 57,600 | 153 / 57,600 | 480 / 1,920 | 7 / 1,920 | 34 / 1,920 | 94 repeat, 58 dropped (model) |
+| Constructed: line in a planar face | 11,009 / 24,000 | **14,278** / 24,000 | 379 / 832 | **504** / 832 | **504** / 832 | fails more than today |
+| Constructed: hull contact, exact: inside | 4,161 / 9,818 | 3,667 / 9,818 | 116 / 259 | 109 / 259 | 109 / 259 | ray ends at the point |
+| Constructed: hull contact, exact: enter | 4,214 / 7,111 | 3,238 / 7,111 | 101 / 193 | 86 / 193 | 86 / 193 |  |
+| Constructed: hull contact, exact: graze | 16,195 / 33,138 | 16,144 / 33,138 | 539 / 1,074 | 539 / 1,074 | 539 / 1,074 |  |
+| Constructed: hull contact, exact: cross | 1,329 / 43,123 | 69 / 43,123 | 44 / 1,437 | 1 / 1,437 | 1 / 1,437 |  |
+| Constructed: hull contact, near miss: inside, enter, graze | 15,855 / 49,511 | 0 / 49,511 | 594 / 1,518 | 0 / 1,490 | 501 / 1,518 |  |
+| Constructed: hull contact, near miss: cross | 16,997 / 43,015 | 0 / 43,015 | 133 / 1,439 | 0 / 1,436 | **468** / 1,439 | fails more than today on the true ray |
+| **Constructed, all** (model: boundary kinds; compiled: whole dump) | 180,426 / 619,814 | **57,399** / 619,814 | 32,868 / 78,124 | **2,052** / 78,092 | **11,586** / 78,123 |  |
+| of the row above: lost (error return) | 120,944 | 0 | 22,255 | 0 | 0 |  |
+| Slanted block: `graze_accept` cases, delta 0.02 / 0.2 (24 each) | - | not run | 9 / 11 failed | 0 / 0 failed | - |  |
+| Slanted block: `graze.rs` probe, 0.02 / 0.2 (1,728 each) | - | not run | 598 / 658 lost | 0 / 0 lost | - |  |
+| Slanted block: `rv_graze` (2,160) | - | not run | 327 bad | 6 bad | - | the 6 are pairs |
+| Mini BEAVRS: grazing set (459,600) | - | not run | 24,502 lost; 5 sums off; 18,957 pairs | 0 lost; 0 sums off; **56,082 pairs** | - | 1,336 clear differences from the reference; no sequence verdict on 88,122 lines; a boundary position off by 2.40, unexplained |
+| Mini BEAVRS: g family (411,968) | - | not run | 5,670 lost; 15 sums off; 8,809 pairs | 0 lost; 0 sums off; **28,457 pairs** | - | a boundary position off by 1.32, unexplained |
+| Mini BEAVRS: W6-15 traces on warped faces (1,377,600) | - | not run | 40,553 lost; 37 sums off; 6,225 pairs; 11,886 wrong cells | 0 lost; **111 sums off**; **125,717 pairs**; 0 wrong cells | - | one sum explained (own line against true ray), 110 not classified |
+| Mini BEAVRS: the same, planar control (1,377,600) | - | not run | 2,067 lost; 104 sums off; 65,278 pairs; 21,782 wrong cells | 0 lost; 0 sums off; **153,094 pairs**; 1 wrong cell | - | the wrong cell is a chord riding a face |
+| Mini BEAVRS: ordinary rays (2,000,000) | - | not run | 0 | 0 | - |  |
+| Tet control (Kuhn, rule forced on): g family, jitter 0 / 0.1 (46,320 each) | - | not run | 484 / 512 lost; 838 / 120 sums off; 23,958 / 24,355 pairs | 0 / 0 lost; 0 / 0 sums off; **35,460 / 33,203 pairs** | - | a boundary position off by 0.463, unexplained |
+| Tet control: `rv` edge lines (42,000 each) | - | not run | 236 / 396 lost; 664 / 83 sums off; 13,739 / 17,564 pairs | **45 / 107 lost**; 0 / 0 sums off; 24,838 / 23,768 pairs | - | the rule's candidate cells are not the set `locate` accepts from |
+| State it needs | - | 64 bytes in `TrackState` and `SmrtState`: `flight_valid`, `flight_o`, `flight_dir`, `flight_t`, `entered_tri` | - | the same | - | the boundary rule adds none; `SmrtState` grows, so the C interface breaks; another line definition could change the fields |
+| Time per ray, mini BEAVRS, rays from random points | - | - | 1 | **3.32** (3.46 in `20261223-042313-w616-RUSTrev-time`) | - | see below |
+| Time per ray, rays through a warped face | - | - | 1 | **2.25** | - | |
+| Time per ray, rays that stay in flat cells | - | - | 1 | **3.55** (3.75 in `20261223-042313-w616-RUSTrev-time`, 3.97 in `20261223-024934-w616-rust-s5`) | - | the number F29 item 3 asks for |
+| Error of a start at distance `L` from the mesh | - | - | up to 9.1e-10 at 3e6 | 4.4e-10 at 3e6 | **2.5e-3** at 3e6 (about `eps L^2`) | a design choice of the line, open |
 
-**2b. The other meshes, compiled rule in the test tree, real tracker beside it**
+The slanted-block, mini BEAVRS and tet-control results are in the "own line" column because that is the line the rule walks; the references of the
+W6-15 traces are on the true ray, and which line the other sets' references are on was not re-examined.
 
-| Mesh and set | Today | Rule | What remains with the rule |
-|---|---|---|---|
-| Slanted block, `graze_accept` cases, delta 0.02 / 0.2 (24 each) | 9 / 11 failed | 0 / 0 | |
-| Slanted block, `graze.rs` probe (1,728 each) | 598 / 658 lost | 0 / 0 | |
-| Slanted block, `rv_graze` (2,160) | 327 bad | 6 bad | two zero-length steps in a row |
-| Mini BEAVRS, grazing set (459,600) | 24,502 lost | 0 lost | 1,336 clear differences from the reference; no sequence verdict on 88,122 lines; a boundary position off by 2.40, unexplained |
-| Mini BEAVRS, g family (411,968) | 5,670 lost | 0 lost | a position off by 1.32, unexplained |
-| Mini BEAVRS, W6-15 grazing traces, warped (1,377,600) | 40,553 lost, 37 sums off | 0 lost, **111 sums off** | one explained (own line against true ray), 110 not classified |
-| Mini BEAVRS, the same, planar control (1,377,600) | 2,067 lost, 104 sums off | 0 lost, 0 sums off | 1 wrong cell (a chord riding a face) |
-| Mini BEAVRS, ordinary rays (2,000,000) | 0 | 0 | |
-| Tet control (Kuhn), g family, jitter 0 / 0.1 (46,320 each) | 484 / 512 lost; 838 / 120 sums off | 0 / 0; 0 / 0 | rule forced on; lines with zero-length pairs 23,958 to 35,460; a position off by 0.463, unexplained |
-| Tet control, `rv` edge lines (42,000 each) | 236 / 396 lost; 664 / 83 sums off | **45 / 107 lost**; 0 / 0 | the rule's candidate cells are not the set `locate` accepts from |
+**The rule was not run** on the mini BEAVRS mesh with the line kinds that fail on the constructed meshes, nor with the lattice
+rays of section 4.
 
-The rule was **not** run on the mini BEAVRS mesh with the line kinds that fail in 2a, nor with the lattice rays of section 4.
+**The time** is from job `20261223-065540-w616-rust-s5b`: c3-standard-8, one thread, medians of 7 interleaved rounds.
 
-**2c. State, time, line**
-
-| | |
-|---|---|
-| State it needs | 64 bytes more in `TrackState` and `SmrtState`: `flight_valid`, `flight_o`, `flight_dir`, `flight_t`, `entered_tri`. The boundary rule adds nothing; "outside" is the existing complement cell. A changed line definition could change these fields |
-| C interface | breaks (`SmrtState` grows) |
-| Time, rule over today, medians of 7 interleaved rounds, one thread, mini BEAVRS, c3-standard-8, job `20261223-065540-w616-rust-s5b` | **3.32** rays from random points; **2.25** rays through a warped face; **3.55** rays that stay in flat cells |
-| The same in other jobs | flat cells 3.97 (`20261223-024934-w616-rust-s5`) and 3.75, random points 3.46 (`20261223-042313-w616-RUSTrev-time`) |
-| What the ratio says | this prototype, one thread, is 2 to 4 times slower per ray on ordinary rays. The time is not in the exact fallbacks (an order or sign needed exact arithmetic about 4 to 5 times per 1,000 steps, and never on flat cells) |
-| What it cannot say | the cost inside `sm-rt`. The prototype has no precomputed face data and no fast path for flat cells (its cost is overstated), and lacks regions, actions and the API (understated). RUST's range of 1.3 to 3.5 (ordinary) and 1.5 to 4 (flat cells) is judgment, not measurement. The ratio moves between jobs by more than the spread inside one |
-| Line it walks | `(o, fl(o + d))`, not `(o, d)`; error about `eps L^2` for a start at distance `L` |
+- It says that this prototype is about 2 to 4 times slower per ray on ordinary rays, and that the exact arithmetic of the
+  crossing parameters is not the reason (needed about 4 to 5 times per 1,000 steps, never on flat cells).
+- It cannot say what the rule costs inside `sm-rt`. The prototype has no precomputed face data and no fast path for flat
+  cells, so its cost is overstated; it lacks regions, actions and the API, so its cost is understated.
+- RUST's range of 1.3 to 3.5 (ordinary rays) and 1.5 to 4 (flat cells) is judgment, not measurement. The ratio moves
+  between jobs by more than the spread inside one.
 
 ## 3. Near-edge losses on flat tetrahedral meshes
 
@@ -242,7 +248,7 @@ length 0 against the original line, which removes 15 flags (a question below). E
 | `docs/design/w6/census-base.txt` | `0 changed row(s)`; compare: **0 differing of 300 keys** | 0 | none |
 | goldens | every golden test passes | 0 | none: no golden holds the new notes of `run` |
 | `rtbench` (`expected_sha256.txt`), `flat` (`flat_golden.rs`), `viewdist` | `unchanged` | 0 | none: no tracker code changed |
-| `tools/intake/manifest.json` | @INTAKE@ | 0 | none |
+| `tools/intake/manifest.json` | no verdict flips (the gate's intake step, rc=0) | 0 | none |
 
 Local, macOS arm64, at the last merge `9218a48f` plus the document edits of this combine, with `CARGO_PROFILE_DEV_DEBUG=line-tables-only
 CARGO_PROFILE_TEST_DEBUG=line-tables-only CARGO_INCREMENTAL=0`: `tools/bless.sh --check --no-linux all` rc=0,
@@ -252,7 +258,10 @@ CARGO_PROFILE_TEST_DEBUG=line-tables-only CARGO_INCREMENTAL=0`: `tools/bless.sh 
 
 - `cargo fmt --all -- --check` rc=0. `tools/ci/onethread.sh --check` rc=0: 51 packages, 251 filters, 839 of 5,274 runnable
   tests (the totals comment of `onethread.txt` restated from 837 of 5,271). No row was needed for the new tests.
-- Cloud gate: @GATE@
+- Cloud gate: job `20261223-113244-w616-combine-gate4` (c3d-standard-4, tree `53aafcde`), exit 0: ci rc=0 (2,982 s), py rc=0 (111 s), intake rc=0 (326 s). It ran on the
+  4-core machine with a cap of 200 minutes instead of c3d-standard-8 with 120, because that one had no room; the first submission
+  (`20261223-111212-w616-combine-gate`) was cancelled in the queue. The commits after that tree change documents and one
+  comment line of `onethread.txt`.
 - **The exit-cap job was not run and is not needed.** `git diff --stat origin/main -- crates` touches only `sm-cli`,
   `sm-engine` and one `///` line in `crates/sm-rt/tests/it/graze_accept.rs`: no mesher and no tracker code.
 - `tracker-grazing` is red on GitHub by decision (F27).
@@ -287,9 +296,12 @@ No recommendation is made here on whether to build the tracker change now.
 9. **The zero-length jump** (BOUND): accept the original line as reference, or count the 15 flags as failures? The
    reviewer advises to accept.
 
+10. **Does a pair of zero-length steps count as a failure?** The rule makes more of them than today's tracker, and the
+    judges differ. It must be settled before the acceptance test of a library change is written.
+
 ## 10. Not covered
 
-- The failing line kinds of 2a and the lattice rays of section 4 under the compiled rule on the mini BEAVRS mesh.
+- The failing line kinds of the constructed meshes and the lattice rays of section 4 under the compiled rule on the mini BEAVRS mesh.
 - The rule with mirrors, regions, complement, instances or the C interface; faces with more than 4 vertices in the model
   (RUST's reviewer replayed 2,892 lines on 3- to 8-sided prisms: compiled equals model).
 - Coordinates beyond about 100 for the compiled rule. RUST's reviewer measured an error of 6.9e-11 to 8.5e-5 at offset 1e4

@@ -273,12 +273,12 @@ Replace the paragraph that begins "ABI version rule:" with:
 > creators `smrt_open` and `smrt_ctx_new`, are exported as `<name>_abi<major>`; `smrt.h` and `smrt.f90` map
 > `<name>` onto it. All of them take the new suffix at every major bump, changed or not. The symbols they had
 > before stay exported as tombstones (`src/ffi/retired.rs`) that read no argument, write a message to stderr and
-> abort. A function outside this set whose signature or meaning changes at a major bump joins the versioned set
-> at that bump, and its old name becomes a tombstone. Each major bump freezes the outgoing header as
-> `tests/c/abi<old major>/smrt.h`. A program built against an older header ends there instead of having the
-> library write past its buffers or return an answer it may not check. Handle creators are included so that such
-> a program ends before it computes anything. `smrt_version` and `smrt_last_error_message` are never renamed.
-> Nothing is checked per call.
+> abort: a program built against an older header ends there instead of having the library write past its buffers
+> or return an answer it may not check. Handle creators are included so that such a program ends before it
+> computes anything. A function outside this set whose signature or meaning changes at a major bump joins the
+> versioned set at that bump, and its old name becomes a tombstone. Each major bump freezes the outgoing header
+> as `tests/c/abi<old major>/smrt.h`. `smrt_version` and `smrt_last_error_message` are never renamed. Nothing is
+> checked per call.
 >
 > Not covered: a binding that declares the structs itself and asks for the suffixed symbol with an old layout;
 > two parts of one program built against different headers that pass structs to each other; struct bytes the
