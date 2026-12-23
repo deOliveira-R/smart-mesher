@@ -15,8 +15,10 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
   with none of it), all on warped meshes; lines that run in a face end (714) or enter (567) in the middle of it, 1,140 lines
   in all. 475 of the 2,052 are on flat meshes with the rule forced on them (181 of the mid-face ends).
 * **Against the ray `(o, d)`** the same walks fail on **11,586** of 78,123 judged lines (2,610 on flat meshes): 0 lost,
-  521 wrong cell sequences, 9,874 chords over the bound, 520 rays short (97 with no chord), 56 of 67 kinds (32 of them show
-  0 against the rule's own line). Today's Python model on the same lines and reference: 32,868 fail, 22,255 of them lost.
+  521 wrong cell sequences, 9,874 chords over the bound, 117 with repeated zero-length steps (2 on its own line), 714 ending
+  and 567 entering mid-face; 56 of 67 kinds (32 of them show 0 against the rule's own line). Counted apart: 520 rays short
+  by more than 1e-9 (97 with no chord), a count that includes small differences between the two lines (largest 2.3e-8 and
+  6.4e-7 in two `cross/near` kinds) and is not 520 losses like those on the own line. Today's Python model on the same lines and reference: 32,868 fail, 22,255 of them lost.
 * Stages 2 and 3: **no line is lost** (no line of these sets ends in an error). The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
   bound (the first one is explained: the rule walks the rounded line `fl(o + d)`; the other 110 were not classified); 1 wrong cell in that set's planar control as counted (by exact
   arithmetic a chord riding a face); and **pairs of zero-length steps, which those judges count as failures**: 125,717
@@ -156,71 +158,84 @@ table (2,052 failing; 214 wrong, 701 chord, 2 repeated, 714 / 567 mid-face, 5 no
 Per kind, against `(o, d)`. "Same line" counts the dumped lines with `o + d` exact in doubles (21,277 of 78,379): on these
 the two references are one line. "Largest error" is of the chord lengths and the outside distance on walks with the right
 sequence; a line judged as running in a surface has no length error. "Rule, own line" repeats the first table's failing count.
+"Failing" is a line with any of: lost, wrong cell, chord, repeated, ends or enters mid-face, no face (one line may have
+several, and the mid-face and no-face counts are not in this table: they are in the results file). A ray short of length is
+counted apart and does not by itself make a line fail.
 
-| kind | same line | rule, own line: failing | rule vs `(o, d)`: failing | lost / wrong / chord | largest error | today vs `(o, d)`: failing | lost / wrong / chord | largest error |
+| kind | same line | rule, own line: failing | rule vs `(o, d)`: failing | lost / wrong / chord / repeated | largest error | today vs `(o, d)`: failing | lost / wrong / chord / repeated | largest error |
 |---|---|---|---|---|---|---|---|---|
-| `audit` | 4301 of 8640 | 83 | 1428 | 0 / 0 / 1428 | 4.95e-08 | 4652 | 2182 / 586 / 1882 | 0.874 |
-| `enter_outside/apex/aim` | 87 of 480 | 0 | 7 | 0 / 1 / 6 | 0.494 | 6 | 3 / 2 / 1 | 0.494 |
-| `enter_outside/apex/graze` | 68 of 480 | 18 | 76 | 0 / 0 / 58 | 2.15e-07 | 61 | 37 / 9 / 15 | 1.29e-09 |
-| `enter_outside/edge/aim` | 42 of 480 | 0 | 45 | 0 / 0 / 45 | 2.56e-13 | 78 | 53 / 0 / 25 | 1.05e-13 |
-| `enter_outside/edge/graze` | 37 of 480 | 0 | 29 | 0 / 0 / 29 | 1.47e-12 | 64 | 49 / 0 / 15 | 9.17e-12 |
-| `enter_outside/face/aim` | 67 of 480 | 0 | 5 | 0 / 0 / 5 | 3.02e-11 | 4 | 3 / 0 / 1 | 1.52e-13 |
-| `enter_outside/face/graze` | 42 of 480 | 0 | 4 | 0 / 0 / 4 | 1.14e-13 | 2 | 0 / 0 / 2 | 9.82e-14 |
-| `enter_outside/vertex/aim` | 28 of 480 | 0 | 76 | 0 / 0 / 76 | 8.64e-13 | 111 | 71 / 0 / 40 | 2.15e-14 |
-| `enter_outside/vertex/graze` | 22 of 480 | 0 | 30 | 0 / 0 / 30 | 1.37e-13 | 76 | 62 / 0 / 14 | 1.58e-13 |
-| `gate` | 38 of 120 | 10 | 10 | 0 / 0 / 10 | 1.33e-15 | 86 | 62 / 8 / 16 | 2.04e-13 |
-| `in_face/start` | 128 of 416 | 185 | 185 | 0 / 0 / 15 | 0 | 178 | 136 / 42 / 0 | 0 |
-| `in_face/through` | 161 of 416 | 319 | 319 | 0 / 0 / 33 | 0 | 201 | 103 / 98 / 0 | 0 |
-| `reflect/apex` | 97 of 480 | 1 | 5 | 0 / 0 / 4 | 1.29 | 33 | 30 / 2 / 1 | 1.29 |
-| `reflect/edge` | 86 of 480 | 5 | 14 | 0 / 0 / 9 | 2.69e-12 | 147 | 141 / 2 / 2 | 9.3e-13 |
-| `reflect/face` | 92 of 480 | 0 | 5 | 0 / 0 / 5 | 2.7e-13 | 39 | 36 / 1 / 2 | 5.71e-14 |
-| `reflect/vertex` | 106 of 480 | 1 | 10 | 0 / 0 / 9 | 6.43e-12 | 261 | 256 / 2 / 2 | 3.53e-13 |
-| `start_boundary/apex/tan` | 185 of 480 | 213 | 224 | 0 / 19 / 0 | 3.83e-14 | 143 | 107 / 36 / 0 | 0.685 |
-| `start_boundary/apex/tantilt` | 6 of 480 | 4 | 6 | 0 / 4 / 2 | 1.86e-13 | 27 | 4 / 22 / 1 | 1.51e-14 |
-| `start_boundary/edge/tan` | 151 of 480 | 141 | 150 | 0 / 5 / 12 | 1.02 | 248 | 236 / 11 / 1 | 0.753 |
-| `start_boundary/edge/tantilt` | 5 of 480 | 0 | 3 | 0 / 0 / 3 | 4.6e-13 | 155 | 143 / 7 / 5 | 8.17e-10 |
-| `start_boundary/face/tan` | 158 of 480 | 193 | 205 | 0 / 3 / 9 | 0.445 | 226 | 186 / 40 / 0 | 229 |
-| `start_boundary/face/tantilt` | 8 of 480 | 0 | 3 | 0 / 0 / 3 | 1.64e-12 | 33 | 1 / 21 / 11 | 2.3e-07 |
-| `start_boundary/vertex/in` | 61 of 480 | 0 | 1 | 0 / 0 / 1 | 3.1e-13 | 277 | 277 / 0 / 0 | 5.05e-14 |
-| `start_boundary/vertex/tan` | 141 of 480 | 138 | 151 | 0 / 17 / 12 | 0.492 | 271 | 263 / 8 / 0 | 0.492 |
-| `start_boundary/vertex/tantilt` | 13 of 480 | 6 | 9 | 0 / 6 / 3 | 7.91e-13 | 265 | 264 / 1 / 0 | 9.45e-14 |
-| `touch_hull/apex/cross/near` | 39 of 480 | 0 | 174 | 0 / 0 / 174 | 2.33e-08 | 5 | 2 / 1 / 2 | 1.04e-12 |
-| `touch_hull/apex/enter/exact` | 64 of 64 | 28 | 28 | 0 / 24 / 4 | 0.447 | 35 | 0 / 27 / 8 | 0.383 |
-| `touch_hull/apex/enter/near` | 5 of 64 | 0 | 37 | 0 / 28 / 9 | 0.386 | 31 | 0 / 19 / 12 | 0.386 |
-| `touch_hull/apex/graze/exact` | 128 of 128 | 104 | 104 | 0 / 23 / 81 | 2.78e-16 | 104 | 36 / 18 / 50 | 1.35e-14 |
-| `touch_hull/apex/graze/near` | 25 of 128 | 0 | 24 | 0 / 10 / 14 | 2e-13 | 56 | 41 / 7 / 8 | 8.27e-15 |
-| `touch_hull/apex/inside/exact` | 128 of 128 | 40 | 40 | 0 / 18 / 22 | 1.31 | 45 | 0 / 17 / 28 | 1.31 |
-| `touch_hull/apex/inside/near` | 27 of 128 | 0 | 47 | 0 / 14 / 33 | 1.3 | 40 | 0 / 15 / 25 | 1.3 |
-| `touch_hull/edge/cross/near` | 52 of 479 | 0 | 172 | 0 / 9 / 163 | 6.36e-07 | 42 | 21 / 0 / 21 | 2.13e-10 |
-| `touch_hull/edge/enter/exact` | 66 of 66 | 22 | 22 | 0 / 10 / 12 | 1.61 | 25 | 0 / 9 / 16 | 1.51 |
-| `touch_hull/edge/enter/near` | 5 of 57 | 0 | 35 | 0 / 17 / 18 | 1.05 | 40 | 0 / 18 / 22 | 1.53 |
-| `touch_hull/edge/graze/exact` | 466 of 466 | 261 | 261 | 0 / 23 / 238 | 3.33e-16 | 261 | 8 / 19 / 234 | 0.236 |
-| `touch_hull/edge/graze/near` | 31 of 462 | 0 | 134 | 0 / 44 / 90 | 0.877 | 161 | 86 / 12 / 63 | 0.877 |
-| `touch_hull/edge/inside/exact` | 67 of 67 | 33 | 33 | 0 / 14 / 19 | 1.26 | 36 | 0 / 15 / 21 | 1.26 |
-| `touch_hull/edge/inside/near` | 3 of 72 | 0 | 46 | 0 / 14 / 32 | 1.39 | 42 | 0 / 13 / 29 | 1.39 |
-| `touch_hull/vertex/cross/exact` | 480 of 480 | 1 | 1 | 0 / 1 / 0 | 8.88e-16 | 13 | 11 / 1 / 1 | 1.51e-13 |
-| `touch_hull/vertex/cross/near` | 39 of 480 | 0 | 122 | 0 / 12 / 110 | 2.72e-08 | 86 | 72 / 3 / 11 | 5.34e-11 |
-| `touch_hull/vertex/enter/exact` | 63 of 63 | 36 | 36 | 0 / 36 / 0 | 2.22e-16 | 41 | 15 / 26 / 0 | 4.27e-14 |
-| `touch_hull/vertex/enter/near` | 6 of 63 | 0 | 37 | 0 / 23 / 14 | 9.02e-08 | 43 | 13 / 23 / 7 | 1.11e-09 |
-| `touch_hull/vertex/graze/exact` | 480 of 480 | 174 | 174 | 0 / 3 / 171 | 2.22e-16 | 174 | 3 / 3 / 168 | 4.33e-14 |
-| `touch_hull/vertex/graze/near` | 31 of 480 | 0 | 112 | 0 / 32 / 80 | 8.44e-14 | 138 | 85 / 7 / 46 | 5.88e-15 |
-| `touch_hull/vertex/inside/exact` | 64 of 64 | 36 | 36 | 0 / 36 / 0 | 1.11e-16 | 35 | 3 / 31 / 1 | 7.79e-13 |
-| `touch_hull/vertex/inside/near` | 2 of 64 | 0 | 29 | 0 / 23 / 6 | 4.51e-11 | 43 | 25 / 16 / 2 | 1.61e-12 |
-| `run/apex` | 1322 of 4800 | 0 | 832 | 0 / 0 / 832 | 3.66e-06 | 2562 | 2157 / 15 / 389 | 5.68e-06 |
-| `run/limit` | 1317 of 4800 | 0 | 888 | 0 / 0 / 831 | 2.31e-06 | 3102 | 2528 / 16 / 539 | 3.53e-06 |
-| `run/parallel` | 1200 of 4800 | 0 | 640 | 0 / 0 / 640 | 9.69e-07 | 1093 | 567 / 13 / 513 | 8.19e-07 |
-| `run/scatter` | 670 of 4800 | 0 | 69 | 0 / 0 / 69 | 4.93e-12 | 1573 | 1279 / 31 / 260 | 6.11e-09 |
-| `run/spoke` | 1541 of 4800 | 0 | 1486 | 0 / 52 / 1434 | 4.69e-05 | 1886 | 966 / 45 / 875 | 8.3e-06 |
-| `run/start_apex` | 1559 of 4800 | 0 | 10 | 0 / 0 / 10 | 4.9e-12 | 3124 | 3083 / 0 / 35 | 9.27e-13 |
-| `run/start_spoke` | 1071 of 4800 | 0 | 117 | 0 / 0 / 117 | 1.07e-08 | 1314 | 125 / 281 / 908 | 3.85e-07 |
-| `run/touch` | 1104 of 3840 | 0 | 525 | 0 / 0 / 525 | 5.7e-10 | 2693 | 2548 / 8 / 136 | 5.99e-10 |
-| `run/triplane` | 864 of 4787 | 0 | 2315 | 0 / 0 / 2315 | 4.9e-06 | 2590 | 103 / 7 / 2480 | 1.18e-05 |
+| `audit` | 4301 of 8640 | 83 | 1428 | 0 / 0 / 1428 / 0 | 4.95e-08 | 4652 | 2182 / 586 / 1882 / 566 | 0.874 |
+| `enter_outside/apex/aim` | 87 of 480 | 0 | 7 | 0 / 1 / 6 / 0 | 0.494 | 6 | 3 / 2 / 1 / 0 | 0.494 |
+| `enter_outside/apex/graze` | 68 of 480 | 18 | 76 | 0 / 0 / 58 / 0 | 2.15e-07 | 61 | 37 / 9 / 15 / 0 | 1.29e-09 |
+| `enter_outside/edge/aim` | 42 of 480 | 0 | 45 | 0 / 0 / 45 / 4 | 2.56e-13 | 78 | 53 / 0 / 25 / 1 | 1.05e-13 |
+| `enter_outside/edge/graze` | 37 of 480 | 0 | 29 | 0 / 0 / 29 / 2 | 1.47e-12 | 64 | 49 / 0 / 15 / 1 | 9.17e-12 |
+| `enter_outside/face/aim` | 67 of 480 | 0 | 5 | 0 / 0 / 5 / 0 | 3.02e-11 | 4 | 3 / 0 / 1 / 0 | 1.52e-13 |
+| `enter_outside/face/graze` | 42 of 480 | 0 | 4 | 0 / 0 / 4 / 0 | 1.14e-13 | 2 | 0 / 0 / 2 / 0 | 9.82e-14 |
+| `enter_outside/vertex/aim` | 28 of 480 | 0 | 76 | 0 / 0 / 76 / 6 | 8.64e-13 | 111 | 71 / 0 / 40 / 2 | 2.15e-14 |
+| `enter_outside/vertex/graze` | 22 of 480 | 0 | 30 | 0 / 0 / 30 / 6 | 1.37e-13 | 76 | 62 / 0 / 14 / 1 | 1.58e-13 |
+| `gate` | 38 of 120 | 10 | 10 | 0 / 0 / 10 / 0 | 1.33e-15 | 86 | 62 / 8 / 16 / 6 | 2.04e-13 |
+| `in_face/start` | 128 of 416 | 185 | 185 | 0 / 0 / 15 / 0 | 0 | 178 | 136 / 42 / 0 / 0 | 0 |
+| `in_face/through` | 161 of 416 | 319 | 319 | 0 / 0 / 33 / 0 | 0 | 201 | 103 / 98 / 0 / 0 | 0 |
+| `reflect/apex` | 97 of 480 | 1 | 5 | 0 / 0 / 4 / 0 | 1.29 | 33 | 30 / 2 / 1 / 0 | 1.29 |
+| `reflect/edge` | 86 of 480 | 5 | 14 | 0 / 0 / 9 / 2 | 2.69e-12 | 147 | 141 / 2 / 2 / 2 | 9.3e-13 |
+| `reflect/face` | 92 of 480 | 0 | 5 | 0 / 0 / 5 / 0 | 2.7e-13 | 39 | 36 / 1 / 2 / 0 | 5.71e-14 |
+| `reflect/vertex` | 106 of 480 | 1 | 10 | 0 / 0 / 9 / 0 | 6.43e-12 | 261 | 256 / 2 / 2 / 1 | 3.53e-13 |
+| `start_boundary/apex/tan` | 185 of 480 | 213 | 224 | 0 / 19 / 0 / 0 | 3.83e-14 | 143 | 107 / 36 / 0 / 0 | 0.685 |
+| `start_boundary/apex/tantilt` | 6 of 480 | 4 | 6 | 0 / 4 / 2 / 0 | 1.86e-13 | 27 | 4 / 22 / 1 / 0 | 1.51e-14 |
+| `start_boundary/edge/tan` | 151 of 480 | 141 | 150 | 0 / 5 / 12 / 0 | 1.02 | 248 | 236 / 11 / 1 / 0 | 0.753 |
+| `start_boundary/edge/tantilt` | 5 of 480 | 0 | 3 | 0 / 0 / 3 / 0 | 4.6e-13 | 155 | 143 / 7 / 5 / 0 | 8.17e-10 |
+| `start_boundary/face/tan` | 158 of 480 | 193 | 205 | 0 / 3 / 9 / 0 | 0.445 | 226 | 186 / 40 / 0 / 0 | 229 |
+| `start_boundary/face/tantilt` | 8 of 480 | 0 | 3 | 0 / 0 / 3 / 0 | 1.64e-12 | 33 | 1 / 21 / 11 / 0 | 2.3e-07 |
+| `start_boundary/vertex/in` | 61 of 480 | 0 | 1 | 0 / 0 / 1 / 0 | 3.1e-13 | 277 | 277 / 0 / 0 / 0 | 5.05e-14 |
+| `start_boundary/vertex/tan` | 141 of 480 | 138 | 151 | 0 / 17 / 12 / 1 | 0.492 | 271 | 263 / 8 / 0 / 0 | 0.492 |
+| `start_boundary/vertex/tantilt` | 13 of 480 | 6 | 9 | 0 / 6 / 3 / 0 | 7.91e-13 | 265 | 264 / 1 / 0 / 0 | 9.45e-14 |
+| `touch_hull/apex/cross/near` | 39 of 480 | 0 | 174 | 0 / 0 / 174 / 0 | 2.33e-08 | 5 | 2 / 1 / 2 / 0 | 1.04e-12 |
+| `touch_hull/apex/enter/exact` | 64 of 64 | 28 | 28 | 0 / 24 / 4 / 0 | 0.447 | 35 | 0 / 27 / 8 / 0 | 0.383 |
+| `touch_hull/apex/enter/near` | 5 of 64 | 0 | 37 | 0 / 28 / 9 / 0 | 0.386 | 31 | 0 / 19 / 12 / 0 | 0.386 |
+| `touch_hull/apex/graze/exact` | 128 of 128 | 104 | 104 | 0 / 23 / 81 / 0 | 2.78e-16 | 104 | 36 / 18 / 50 / 0 | 1.35e-14 |
+| `touch_hull/apex/graze/near` | 25 of 128 | 0 | 24 | 0 / 10 / 14 / 0 | 2e-13 | 56 | 41 / 7 / 8 / 0 | 8.27e-15 |
+| `touch_hull/apex/inside/exact` | 128 of 128 | 40 | 40 | 0 / 18 / 22 / 0 | 1.31 | 45 | 0 / 17 / 28 / 0 | 1.31 |
+| `touch_hull/apex/inside/near` | 27 of 128 | 0 | 47 | 0 / 14 / 33 / 0 | 1.3 | 40 | 0 / 15 / 25 / 0 | 1.3 |
+| `touch_hull/edge/cross/near` | 52 of 479 | 0 | 172 | 0 / 9 / 163 / 0 | 6.36e-07 | 42 | 21 / 0 / 21 / 0 | 2.13e-10 |
+| `touch_hull/edge/enter/exact` | 66 of 66 | 22 | 22 | 0 / 10 / 12 / 0 | 1.61 | 25 | 0 / 9 / 16 / 0 | 1.51 |
+| `touch_hull/edge/enter/near` | 5 of 57 | 0 | 35 | 0 / 17 / 18 / 0 | 1.05 | 40 | 0 / 18 / 22 / 0 | 1.53 |
+| `touch_hull/edge/graze/exact` | 466 of 466 | 261 | 261 | 0 / 23 / 238 / 0 | 3.33e-16 | 261 | 8 / 19 / 234 / 0 | 0.236 |
+| `touch_hull/edge/graze/near` | 31 of 462 | 0 | 134 | 0 / 44 / 90 / 1 | 0.877 | 161 | 86 / 12 / 63 / 2 | 0.877 |
+| `touch_hull/edge/inside/exact` | 67 of 67 | 33 | 33 | 0 / 14 / 19 / 0 | 1.26 | 36 | 0 / 15 / 21 / 0 | 1.26 |
+| `touch_hull/edge/inside/near` | 3 of 72 | 0 | 46 | 0 / 14 / 32 / 0 | 1.39 | 42 | 0 / 13 / 29 / 0 | 1.39 |
+| `touch_hull/vertex/cross/exact` | 480 of 480 | 1 | 1 | 0 / 1 / 0 / 0 | 8.88e-16 | 13 | 11 / 1 / 1 / 0 | 1.51e-13 |
+| `touch_hull/vertex/cross/near` | 39 of 480 | 0 | 122 | 0 / 12 / 110 / 0 | 2.72e-08 | 86 | 72 / 3 / 11 / 0 | 5.34e-11 |
+| `touch_hull/vertex/enter/exact` | 63 of 63 | 36 | 36 | 0 / 36 / 0 / 0 | 2.22e-16 | 41 | 15 / 26 / 0 / 0 | 4.27e-14 |
+| `touch_hull/vertex/enter/near` | 6 of 63 | 0 | 37 | 0 / 23 / 14 / 0 | 9.02e-08 | 43 | 13 / 23 / 7 / 0 | 1.11e-09 |
+| `touch_hull/vertex/graze/exact` | 480 of 480 | 174 | 174 | 0 / 3 / 171 / 0 | 2.22e-16 | 174 | 3 / 3 / 168 / 0 | 4.33e-14 |
+| `touch_hull/vertex/graze/near` | 31 of 480 | 0 | 112 | 0 / 32 / 80 / 24 | 8.44e-14 | 138 | 85 / 7 / 46 / 10 | 5.88e-15 |
+| `touch_hull/vertex/inside/exact` | 64 of 64 | 36 | 36 | 0 / 36 / 0 / 0 | 1.11e-16 | 35 | 3 / 31 / 1 / 0 | 7.79e-13 |
+| `touch_hull/vertex/inside/near` | 2 of 64 | 0 | 29 | 0 / 23 / 6 / 0 | 4.51e-11 | 43 | 25 / 16 / 2 / 0 | 1.61e-12 |
+| `run/apex` | 1322 of 4800 | 0 | 832 | 0 / 0 / 832 / 0 | 3.66e-06 | 2562 | 2157 / 15 / 389 / 1579 | 5.68e-06 |
+| `run/limit` | 1317 of 4800 | 0 | 888 | 0 / 0 / 831 / 71 | 2.31e-06 | 3102 | 2528 / 16 / 539 / 2039 | 3.53e-06 |
+| `run/parallel` | 1200 of 4800 | 0 | 640 | 0 / 0 / 640 / 0 | 9.69e-07 | 1093 | 567 / 13 / 513 / 484 | 8.19e-07 |
+| `run/scatter` | 670 of 4800 | 0 | 69 | 0 / 0 / 69 / 0 | 4.93e-12 | 1573 | 1279 / 31 / 260 / 891 | 6.11e-09 |
+| `run/spoke` | 1541 of 4800 | 0 | 1486 | 0 / 52 / 1434 / 0 | 4.69e-05 | 1886 | 966 / 45 / 875 / 665 | 8.3e-06 |
+| `run/start_apex` | 1559 of 4800 | 0 | 10 | 0 / 0 / 10 / 0 | 4.9e-12 | 3124 | 3083 / 0 / 35 / 1457 | 9.27e-13 |
+| `run/start_spoke` | 1071 of 4800 | 0 | 117 | 0 / 0 / 117 / 0 | 1.07e-08 | 1314 | 125 / 281 / 908 / 39 | 3.85e-07 |
+| `run/touch` | 1104 of 3840 | 0 | 525 | 0 / 0 / 525 / 0 | 5.7e-10 | 2693 | 2548 / 8 / 136 / 1876 | 5.99e-10 |
+| `run/triplane` | 864 of 4787 | 0 | 2315 | 0 / 0 / 2315 / 0 | 4.9e-06 | 2590 | 103 / 7 / 2480 / 0 | 1.18e-05 |
 
 No failure of the rule on either reference: `start_boundary/apex/in`, `start_boundary/apex/out`, `start_boundary/edge/in`, `start_boundary/edge/out`, `start_boundary/face/in`, `start_boundary/face/out`, `start_boundary/vertex/out`, `touch_hull/apex/cross/exact`, `touch_hull/edge/cross/exact`, `run/edge`, `run/start_edge` (today's model fails on lines of all but `start_boundary/apex/out`;
 rows in `w616-flight-rs/results/w616-truth.txt`, which also splits every kind into flat and warped meshes). The first failing
 line of each kind against `(o, d)`, for the rule and for today's model, with its case, `P0`, `d`, reference and walk, is in
 `w616-flight-rs/results/w616-truth-first.txt`.
 
+* **Repeated zero-length steps: 2 on the own line, 117 against `(o, d)`** (71 in `run/limit`, 24 in
+  `touch_hull/vertex/graze/near`). The criterion allows as many as the reference's line has fan events at the point, so it
+  moves with the reference; I did not classify these lines.
+* **Short of length against `(o, d)`** (423 in part, 97 whole) is every walk that ends more than 1e-9 short of the ray's
+  length in the mesh. It includes lines short by little more than that (`touch_hull/apex/cross/near`: 43, at most 2.3e-8;
+  `edge/cross/near`: 33, at most 6.4e-7), not only losses of the size seen on the own line.
+* **Did the swap reach the in-surface kinds?** The `in_face` rows are the same on both references although only 128 and 161
+  of 416 lines are "same line": all 416 lines of each kind run in a surface on `(o, d)` as on `fl(o + d)` (a local count
+  with `surface_stretches`), so both are judged by the admissible cells. Of the `audit` lines 96 of 8,640 run in a surface,
+  of the `gate` lines 12 of 120, the same on both lines.
 * **The `run/*` kinds are all clean on the rule's own line; nine of the eleven are not against `(o, d)`.** Against `(o, d)`: `triplane` 2,315 of 4,787, `spoke` 1,486 of
   4,736 (52 wrong sequences, largest 4.7e-5), `limit` 888, `apex` 832, `parallel` 640, `touch` 525, `start_spoke` 117,
   `scatter` 69, `start_apex` 10; `edge` and `start_edge` 0. These kinds aim at grazing contacts, where a turn of the
@@ -606,8 +621,8 @@ jobs), and no measurement says what a tuned one would take.
 * That task did not pass its review; the rule is compiled as its document states it.
 * The 110 other chord-sum failures, the 1,336 and 4,587 sequence differences and the boundary-position errors of 2.40 and
   1.32 were not classified line by line.
-* The judging against `(o, d)` covers the dumped lines of stage 1 (8 and 40 per case) and the far set. The references of
-  stages 2 and 3 were not re-examined for which line they are on.
+* The judging against `(o, d)` covers the dumped lines of stage 1 (8 and 40 per case) and the far set. The judges of
+  stage 2 and of section 3.1 were not re-examined for which line their references are on (section 3.2's is on `(o, d)`).
 * Why today's tracker takes 697 ns per step on family F and 507 on family G (section 5), and why the ratio moves between
   jobs on one machine type.
 * Far starts (section 3.5) were run on the harness geometries only, not on the mini BEAVRS mesh; no repair was tried.
