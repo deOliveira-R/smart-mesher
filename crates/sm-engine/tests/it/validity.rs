@@ -163,3 +163,18 @@ fn the_header_line_of_an_export_is_read_back() {
     assert_eq!(script_validity("// project setting: validity \"strict\"\n"), None);
     assert_eq!(script_validity("// x\n\n// project setting: validity \"flat\" (note)\n"), Some(Validity::Flat));
 }
+
+/// W6-16 SMALL (2): a header with no validity line is told apart from one that names an unknown value.
+#[test]
+fn an_unknown_value_in_the_header_is_told_apart_from_no_line() {
+    use sm_engine::script::{HeaderValidity, header_validity};
+    let line = |v: &str| format!("// project setting: validity \"{v}\"\n");
+    assert_eq!(header_validity("let a = 1\n"), HeaderValidity::Absent);
+    assert_eq!(header_validity("// a comment\n"), HeaderValidity::Absent);
+    assert_eq!(header_validity(&format!("let a = 1\n{}", line("bogus"))), HeaderValidity::Absent);
+    assert_eq!(header_validity(&line("flat")), HeaderValidity::Named(Validity::Flat));
+    assert_eq!(header_validity(&line("sound")), HeaderValidity::Named(Validity::Sound));
+    for v in ["bogus", "Sound", ""] {
+        assert_eq!(header_validity(&line(v)), HeaderValidity::Unknown(v.to_owned()));
+    }
+}

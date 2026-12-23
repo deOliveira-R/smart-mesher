@@ -154,7 +154,8 @@ angle of about the warp anywhere along the spokes, not the distance to the apex.
 
 What can be argued is this, with t the grazing angle below which a line is lost, and f the lost fraction among such lines (measured
 at tilt 1e-6: between about 0.01 and 0.06; 15,890 of 262,400 = 6.1 % for spoke-midpoint starts, 1,343 of 65,600 = 2.0 % for
-apex starts, 1,776 of 131,200 = 1.4 % for lines through the apex).
+apex starts, 1,776 of 131,200 = 1.4 % for lines through the apex). f was measured only on starts on a spoke midpoint,
+on the apex, or lines through the apex; for a start at a uniformly random point of the face (family F) it may differ.
 - Family F (the line starts on a face): the origin face is crossed at an angle below t with probability about t (for an isotropic
   direction, with no flux weighting: the direction is drawn independently of the face it starts on), so the loss per ray is
   about t x f. With t = 1e-6 and f = 0.05 this is about 5e-8 per ray, about 0.05 expected losses in
