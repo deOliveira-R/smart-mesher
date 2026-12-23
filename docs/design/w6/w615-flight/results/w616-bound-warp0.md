@@ -1,41 +1,41 @@
 # W6-16 BOUND results (geoms a,b,c,d,e,f, warps 0, offsets origin,offset, seeds 1, n 40)
 
-Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong cell / chord (or outside distance) off / repeated / lines in a surface that END or ENTER away from a critical point / skipped (reference only: a chord within a factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).
+Each cell: judged lines / FAILING lines (any of the next six) / lost / wrong cell / chord (or outside distance) off / repeated / lines in a surface that END or ENTER away from a critical point / reflected lines with no face to mirror on / skipped (reference only: a chord within a factor 2 of 1e-9) / of the judged, lines that run inside a surface (admissible cells).
 
 | kind | today | flight2x | flight2x_forced | not generated |
 |---|---|---|---|---|
-| start_boundary/face/in | 480 / 11 / 10 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 11 / 10 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/face/tan | 480 / 105 / 105 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 105 / 105 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 241 / 0 / 0 / 0 / 0 / 241 / 0 / 480 | 0 |
-| start_boundary/face/tantilt | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/face/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/edge/in | 480 / 8 / 6 / 0 / 2 / 0 / 0 / 0 / 0 | 480 / 8 / 6 / 0 / 2 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/edge/tan | 480 / 79 / 79 / 0 / 0 / 0 / 0 / 0 / 375 | 480 / 79 / 79 / 0 / 0 / 0 / 0 / 0 / 375 | 480 / 192 / 0 / 0 / 16 / 0 / 187 / 0 / 375 | 0 |
-| start_boundary/edge/tantilt | 480 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/edge/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/vertex/in | 480 / 7 / 6 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 7 / 6 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/vertex/tan | 480 / 40 / 40 / 0 / 0 / 0 / 0 / 0 / 241 | 480 / 40 / 40 / 0 / 0 / 0 / 0 / 0 / 241 | 480 / 149 / 0 / 0 / 18 / 0 / 143 / 0 / 241 | 0 |
-| start_boundary/vertex/tantilt | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/vertex/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/apex/in | 480 / 5 / 5 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 5 / 5 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| start_boundary/apex/tan | 480 / 98 / 98 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 98 / 98 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 310 / 0 / 0 / 0 / 0 / 310 / 0 / 480 | 0 |
-| start_boundary/apex/tantilt | 479 / 1 / 1 / 0 / 0 / 0 / 0 / 1 / 0 | 479 / 1 / 1 / 0 / 0 / 0 / 0 / 1 / 0 | 479 / 0 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 |
-| start_boundary/apex/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/face/aim | 480 / 8 / 3 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 8 / 3 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/face/graze | 480 / 5 / 2 / 0 / 3 / 0 / 0 / 0 / 0 | 480 / 5 / 2 / 0 / 3 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/edge/aim | 480 / 7 / 5 / 0 / 2 / 0 / 0 / 0 / 0 | 480 / 7 / 5 / 0 / 2 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/edge/graze | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/vertex/aim | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/vertex/graze | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/apex/aim | 480 / 9 / 4 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 9 / 4 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| enter_outside/apex/graze | 480 / 73 / 8 / 0 / 65 / 0 / 0 / 0 / 27 | 480 / 73 / 8 / 0 / 65 / 0 / 0 / 0 / 27 | 480 / 17 / 0 / 0 / 0 / 0 / 17 / 0 / 27 | 0 |
-| reflect/face | 480 / 39 / 31 / 0 / 8 / 0 / 0 / 0 / 0 | 480 / 39 / 31 / 0 / 8 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| reflect/edge | 480 / 41 / 31 / 0 / 10 / 0 / 0 / 0 / 0 | 480 / 41 / 31 / 0 / 10 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| reflect/vertex | 480 / 46 / 29 / 0 / 17 / 0 / 0 / 0 / 0 | 480 / 46 / 29 / 0 / 17 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| reflect/apex | 480 / 36 / 31 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 36 / 31 / 0 / 5 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| in_face/start | 480 / 175 / 72 / 103 / 0 / 0 / 0 / 0 / 480 | 480 / 175 / 72 / 103 / 0 / 0 / 0 / 0 / 480 | 480 / 225 / 0 / 0 / 44 / 0 / 181 / 0 / 480 | 0 |
-| in_face/through | 480 / 199 / 199 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 199 / 199 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 363 / 0 / 0 / 87 / 0 / 276 / 0 / 480 | 0 |
-| audit | 1728 / 1056 / 0 / 584 / 472 / 0 / 0 / 0 / 96 | 1728 / 1056 / 0 / 584 / 472 / 0 / 0 / 0 / 96 | 1728 / 83 / 0 / 0 / 83 / 0 / 0 / 0 / 96 | 0 |
-| gate | 24 / 12 / 0 / 8 / 4 / 0 / 0 / 0 / 12 | 24 / 12 / 0 / 8 / 4 / 0 / 0 / 0 / 12 | 24 / 10 / 0 / 0 / 10 / 0 / 0 / 0 / 12 | 0 |
+| start_boundary/face/in | 480 / 11 / 10 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 11 / 10 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/face/tan | 480 / 105 / 105 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 105 / 105 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 241 / 0 / 0 / 0 / 0 / 241 / 0 / 0 / 480 | 0 |
+| start_boundary/face/tantilt | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/face/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/edge/in | 480 / 8 / 6 / 0 / 2 / 0 / 0 / 0 / 0 / 0 | 480 / 8 / 6 / 0 / 2 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/edge/tan | 480 / 79 / 79 / 0 / 0 / 0 / 0 / 0 / 0 / 375 | 480 / 79 / 79 / 0 / 0 / 0 / 0 / 0 / 0 / 375 | 480 / 192 / 0 / 0 / 16 / 0 / 187 / 0 / 0 / 375 | 0 |
+| start_boundary/edge/tantilt | 480 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/edge/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/vertex/in | 480 / 7 / 6 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 7 / 6 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/vertex/tan | 480 / 40 / 40 / 0 / 0 / 0 / 0 / 0 / 0 / 241 | 480 / 40 / 40 / 0 / 0 / 0 / 0 / 0 / 0 / 241 | 480 / 149 / 0 / 0 / 18 / 0 / 143 / 0 / 0 / 241 | 0 |
+| start_boundary/vertex/tantilt | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 2 / 2 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/vertex/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/apex/in | 480 / 5 / 5 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 5 / 5 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| start_boundary/apex/tan | 480 / 98 / 98 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 98 / 98 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 310 / 0 / 0 / 0 / 0 / 310 / 0 / 0 / 480 | 0 |
+| start_boundary/apex/tantilt | 479 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 479 / 1 / 1 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 479 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 |
+| start_boundary/apex/out | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/face/aim | 480 / 8 / 3 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 8 / 3 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/face/graze | 480 / 5 / 2 / 0 / 3 / 0 / 0 / 0 / 0 / 0 | 480 / 5 / 2 / 0 / 3 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/edge/aim | 480 / 7 / 5 / 0 / 2 / 0 / 0 / 0 / 0 / 0 | 480 / 7 / 5 / 0 / 2 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/edge/graze | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/vertex/aim | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 1 / 0 / 0 / 1 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/vertex/graze | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/apex/aim | 480 / 9 / 4 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 9 / 4 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| enter_outside/apex/graze | 480 / 73 / 8 / 0 / 65 / 0 / 0 / 0 / 0 / 27 | 480 / 73 / 8 / 0 / 65 / 0 / 0 / 0 / 0 / 27 | 480 / 17 / 0 / 0 / 0 / 0 / 17 / 0 / 0 / 27 | 0 |
+| reflect/face | 480 / 39 / 31 / 0 / 8 / 0 / 0 / 0 / 0 / 0 | 480 / 39 / 31 / 0 / 8 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| reflect/edge | 480 / 41 / 31 / 0 / 10 / 0 / 0 / 0 / 0 / 0 | 480 / 41 / 31 / 0 / 10 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| reflect/vertex | 480 / 46 / 29 / 0 / 17 / 0 / 0 / 0 / 0 / 0 | 480 / 46 / 29 / 0 / 17 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| reflect/apex | 480 / 36 / 31 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 36 / 31 / 0 / 5 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| in_face/start | 480 / 175 / 72 / 103 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 175 / 72 / 103 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 225 / 0 / 0 / 44 / 0 / 181 / 0 / 0 / 480 | 0 |
+| in_face/through | 480 / 199 / 199 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 199 / 199 / 0 / 0 / 0 / 0 / 0 / 0 / 480 | 480 / 363 / 0 / 0 / 87 / 0 / 276 / 0 / 0 / 480 | 0 |
+| audit | 1728 / 1056 / 0 / 584 / 472 / 0 / 0 / 0 / 0 / 96 | 1728 / 1056 / 0 / 584 / 472 / 0 / 0 / 0 / 0 / 96 | 1728 / 83 / 0 / 0 / 83 / 0 / 0 / 0 / 0 / 96 | 0 |
+| gate | 24 / 12 / 0 / 8 / 4 / 0 / 0 / 0 / 0 / 12 | 24 / 12 / 0 / 8 / 4 / 0 / 0 / 0 / 0 / 12 | 24 / 10 / 0 / 0 / 10 / 0 / 0 / 0 / 0 / 12 | 0 |
 | touch_hull/apex/inside/exact | - | - | - | 0 |
 | touch_hull/apex/inside/near | - | - | - | 0 |
 | touch_hull/apex/enter/exact | - | - | - | 0 |
@@ -46,36 +46,38 @@ Each cell: judged lines / FAILING lines (any of the next five) / lost / wrong ce
 | touch_hull/vertex/inside/near | - | - | - | 0 |
 | touch_hull/vertex/enter/exact | - | - | - | 0 |
 | touch_hull/vertex/enter/near | - | - | - | 0 |
-| touch_hull/vertex/graze/exact | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 | 0 |
-| touch_hull/vertex/graze/near | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 9 / 44 | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 9 / 44 | 471 / 0 / 0 / 0 / 0 / 0 / 0 / 9 / 44 | 0 |
+| touch_hull/vertex/graze/exact | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 / 0 | 480 / 186 / 0 / 0 / 186 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/graze/near | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 0 / 9 / 44 | 471 / 21 / 0 / 21 / 0 / 0 / 0 / 0 / 9 / 44 | 471 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 9 / 44 | 0 |
 | touch_hull/edge/inside/exact | - | - | - | 0 |
 | touch_hull/edge/inside/near | - | - | - | 0 |
 | touch_hull/edge/enter/exact | - | - | - | 0 |
 | touch_hull/edge/enter/near | - | - | - | 0 |
-| touch_hull/edge/graze/exact | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 | 23 |
-| touch_hull/edge/graze/near | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 6 / 0 | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 6 / 0 | 446 / 0 / 0 / 0 / 0 / 0 / 0 / 6 / 0 | 28 |
-| touch_hull/apex/cross/exact | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| touch_hull/apex/cross/near | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| touch_hull/vertex/cross/exact | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
-| touch_hull/vertex/cross/near | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 1 / 0 | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 1 / 0 | 479 / 0 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 |
-| touch_hull/edge/cross/exact | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 2 |
-| touch_hull/edge/cross/near | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 4 / 0 | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 4 / 0 | 474 / 0 / 0 / 0 / 0 / 0 / 0 / 4 / 0 | 2 |
+| touch_hull/edge/graze/exact | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 / 0 | 457 / 235 / 0 / 0 / 235 / 0 / 0 / 0 / 0 / 0 | 23 |
+| touch_hull/edge/graze/near | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 0 / 6 / 0 | 446 / 18 / 0 / 18 / 0 / 0 / 0 / 0 / 6 / 0 | 446 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 6 / 0 | 28 |
+| touch_hull/apex/cross/exact | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 8 / 8 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/apex/cross/near | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 / 0 | 480 / 229 / 5 / 0 / 224 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/cross/exact | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 4 / 4 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 480 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 0 |
+| touch_hull/vertex/cross/near | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 0 / 1 / 0 | 479 / 138 / 3 / 8 / 127 / 0 / 0 / 0 / 1 / 0 | 479 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 1 / 0 | 0 |
+| touch_hull/edge/cross/exact | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 7 / 7 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 478 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 | 2 |
+| touch_hull/edge/cross/near | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 0 / 4 / 0 | 474 / 195 / 5 / 8 / 182 / 0 / 0 / 0 / 4 / 0 | 474 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 4 / 0 | 2 |
 
 | geometry | today | flight2x | flight2x_forced |
 |---|---|---|---|
-| a | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 3 / 413 | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 3 / 413 | 3197 / 295 / 0 / 0 / 74 / 0 / 225 / 3 / 413 |
-| b | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 1 / 571 | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 1 / 571 | 4951 / 379 / 0 / 0 / 215 / 0 / 169 / 1 / 571 |
-| c | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 4 / 432 | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 4 / 432 | 3196 / 320 / 0 / 0 / 86 / 0 / 236 / 4 / 432 |
-| d | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 3 / 419 | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 3 / 419 | 3197 / 331 / 0 / 0 / 109 / 0 / 223 / 3 / 419 |
-| e | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 6 / 426 | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 6 / 426 | 3194 / 315 / 0 / 0 / 79 / 0 / 238 / 6 / 426 |
-| f | 3141 / 370 / 173 / 58 / 139 / 0 / 0 / 4 / 454 | 3141 / 370 / 173 / 58 / 139 / 0 / 0 / 4 / 454 | 3141 / 371 / 0 / 0 / 116 / 0 / 264 / 4 / 454 |
-| all | 20876 / 3108 / 802 / 750 / 1556 / 0 / 0 / 21 / 2715 | 20876 / 3108 / 802 / 750 / 1556 / 0 / 0 / 21 / 2715 | 20876 / 2011 / 0 / 0 / 679 / 0 / 1355 / 21 / 2715 |
+| a | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 0 / 3 / 413 | 3197 / 248 / 75 / 16 / 157 / 0 / 0 / 0 / 3 / 413 | 3197 / 295 / 0 / 0 / 74 / 0 / 225 / 0 / 3 / 413 |
+| b | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 0 / 1 / 571 | 4951 / 1387 / 55 / 612 / 720 / 0 / 0 / 0 / 1 / 571 | 4951 / 379 / 0 / 0 / 215 / 0 / 169 / 0 / 1 / 571 |
+| c | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 0 / 4 / 432 | 3196 / 311 / 108 / 23 / 180 / 0 / 0 / 0 / 4 / 432 | 3196 / 320 / 0 / 0 / 86 / 0 / 236 / 0 / 4 / 432 |
+| d | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 0 / 3 / 419 | 3197 / 514 / 309 / 25 / 180 / 0 / 0 / 0 / 3 / 419 | 3197 / 331 / 0 / 0 / 109 / 0 / 223 / 0 / 3 / 419 |
+| e | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 0 / 6 / 426 | 3194 / 278 / 82 / 16 / 180 / 0 / 0 / 0 / 6 / 426 | 3194 / 315 / 0 / 0 / 79 / 0 / 238 / 0 / 6 / 426 |
+| f | 3141 / 370 / 173 / 58 / 139 / 0 / 0 / 0 / 4 / 454 | 3141 / 370 / 173 / 58 / 139 / 0 / 0 / 0 / 4 / 454 | 3141 / 371 / 0 / 0 / 116 / 0 / 264 / 0 / 4 / 454 |
+| all | 20876 / 3108 / 802 / 750 / 1556 / 0 / 0 / 0 / 21 / 2715 | 20876 / 3108 / 802 / 750 / 1556 / 0 / 0 / 0 / 21 / 2715 | 20876 / 2011 / 0 / 0 / 679 / 0 / 1355 / 0 / 21 / 2715 |
 
 Chord failures that are only a change of side in the middle of a face the line runs in (both cells admissible), of all chord failures: today: 0 of 1556, flight2x: 0 of 1556, flight2x_forced: 258 of 679
 
 Rays that END with less length in the mesh than the reference (lines that run in no surface; any start cell): today: 128 (most missing 1.13502e-07), flight2x: 128 (most missing 1.13502e-07), flight2x_forced: 0 (most missing 0)
 
 Of the lines in a surface away from a critical point: END there / ENTER there (a line may do both): today: 0 / 0, flight2x: 0 / 0, flight2x_forced: 860 / 691
+
+Rays that end with NO boundary face reported (any start cell; a ray outside the mesh has none to report; fails only on a reflected line, in the column above), by kind: today: none; flight2x: none; flight2x_forced: start_boundary/face/tan 123, start_boundary/edge/tan 128, start_boundary/vertex/tan 75, start_boundary/apex/tan 77, in_face/start 93
 
 `touch_hull` lines (`inside`, `enter`: geometries e and f; `graze`, `cross`: every geometry): judged / failing / of the failing, ENDED at the hull point / rays that lost track length (most missing)
 
@@ -108,48 +110,48 @@ The same by hull: (a) to (d) are convex, (e) and (f) are not
 | graze, near, a-d | 630 / 23 / 23 / 23 (2.756e-08) | 630 / 23 / 23 / 23 (2.756e-08) | 630 / 0 / 0 / 0 (0) |
 | graze, near, e,f | 287 / 16 / 16 / 16 (2.01e-08) | 287 / 16 / 16 / 16 (2.01e-08) | 287 / 0 / 0 / 0 (0) |
 
-Geometries a-e, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / repeated / ends or enters mid-face); of the failing, `left` = the mesh is just behind the start and the outside just ahead
+Geometries a-e, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / repeated / ends or enters mid-face / no face to mirror on); of the failing, `left` = the mesh is just behind the start and the outside just ahead
 
 | class | today | flight2x | flight2x_forced |
 |---|---|---|---|
-| start_boundary, inward | 1600 / 31 (27 / 0 / 4 / 0 / 0); left 0 | 1600 / 31 (27 / 0 / 4 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, tangent | 1600 / 196 (196 / 0 / 0 / 0 / 0); left 0 | 1600 / 196 (196 / 0 / 0 / 0 / 0); left 0 | 1600 / 681 (0 / 0 / 22 / 0 / 673); left 0 |
-| start_boundary, tangent + tilt | 1599 / 6 (6 / 0 / 0 / 0 / 0); left 0 | 1599 / 6 (6 / 0 / 0 / 0 / 0); left 0 | 1599 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, outward | 1600 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| enter_outside (aim, graze) | 3200 / 98 (22 / 0 / 76 / 0 / 0); left 0 | 3200 / 98 (22 / 0 / 76 / 0 / 0); left 0 | 3200 / 17 (0 / 0 / 0 / 0 / 17); left 0 |
-| reflect | 1600 / 153 (122 / 0 / 31 / 0 / 0); left 0 | 1600 / 153 (122 / 0 / 31 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| in_face | 800 / 286 (224 / 62 / 0 / 0 / 0); left 0 | 800 / 286 (224 / 62 / 0 / 0 / 0); left 0 | 800 / 476 (0 / 0 / 75 / 0 / 401); left 0 |
-| audit | 1728 / 1056 (0 / 584 / 472 / 0 / 0); left 0 | 1728 / 1056 (0 / 584 / 472 / 0 / 0); left 0 | 1728 / 83 (0 / 0 / 83 / 0 / 0); left 0 |
-| gate | 24 / 12 (0 / 8 / 4 / 0 / 0); left 0 | 24 / 12 (0 / 8 / 4 / 0 / 0); left 0 | 24 / 10 (0 / 0 / 10 / 0 / 0); left 0 |
-| all | 13751 / 1838 (597 / 654 / 587 / 0 / 0); left 0 | 13751 / 1838 (597 / 654 / 587 / 0 / 0); left 0 | 13751 / 1267 (0 / 0 / 190 / 0 / 1091); left 0 |
+| start_boundary, inward | 1600 / 31 (27 / 0 / 4 / 0 / 0 / 0); left 0 | 1600 / 31 (27 / 0 / 4 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, tangent | 1600 / 196 (196 / 0 / 0 / 0 / 0 / 0); left 0 | 1600 / 196 (196 / 0 / 0 / 0 / 0 / 0); left 0 | 1600 / 681 (0 / 0 / 22 / 0 / 673 / 0); left 0 |
+| start_boundary, tangent + tilt | 1599 / 6 (6 / 0 / 0 / 0 / 0 / 0); left 0 | 1599 / 6 (6 / 0 / 0 / 0 / 0 / 0); left 0 | 1599 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, outward | 1600 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| enter_outside (aim, graze) | 3200 / 98 (22 / 0 / 76 / 0 / 0 / 0); left 0 | 3200 / 98 (22 / 0 / 76 / 0 / 0 / 0); left 0 | 3200 / 17 (0 / 0 / 0 / 0 / 17 / 0); left 0 |
+| reflect | 1600 / 153 (122 / 0 / 31 / 0 / 0 / 0); left 0 | 1600 / 153 (122 / 0 / 31 / 0 / 0 / 0); left 0 | 1600 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| in_face | 800 / 286 (224 / 62 / 0 / 0 / 0 / 0); left 0 | 800 / 286 (224 / 62 / 0 / 0 / 0 / 0); left 0 | 800 / 476 (0 / 0 / 75 / 0 / 401 / 0); left 0 |
+| audit | 1728 / 1056 (0 / 584 / 472 / 0 / 0 / 0); left 0 | 1728 / 1056 (0 / 584 / 472 / 0 / 0 / 0); left 0 | 1728 / 83 (0 / 0 / 83 / 0 / 0 / 0); left 0 |
+| gate | 24 / 12 (0 / 8 / 4 / 0 / 0 / 0); left 0 | 24 / 12 (0 / 8 / 4 / 0 / 0 / 0); left 0 | 24 / 10 (0 / 0 / 10 / 0 / 0 / 0); left 0 |
+| all | 13751 / 1838 (597 / 654 / 587 / 0 / 0 / 0); left 0 | 13751 / 1838 (597 / 654 / 587 / 0 / 0 / 0); left 0 | 13751 / 1267 (0 / 0 / 190 / 0 / 1091 / 0); left 0 |
 
-Geometries f, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / repeated / ends or enters mid-face); of the failing, `left` = the mesh is just behind the start and the outside just ahead
+Geometries f, per class. Each cell: judged / FAILING (lost / wrong cell / chord or outside distance off / repeated / ends or enters mid-face / no face to mirror on); of the failing, `left` = the mesh is just behind the start and the outside just ahead
 
 | class | today | flight2x | flight2x_forced |
 |---|---|---|---|
-| start_boundary, inward | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, tangent | 320 / 126 (126 / 0 / 0 / 0 / 0); left 0 | 320 / 126 (126 / 0 / 0 / 0 / 0); left 0 | 320 / 211 (0 / 0 / 12 / 0 / 208); left 0 |
-| start_boundary, tangent + tilt | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, outward | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| enter_outside (aim, graze) | 640 / 6 (0 / 0 / 6 / 0 / 0); left 0 | 640 / 6 (0 / 0 / 6 / 0 / 0); left 0 | 640 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| reflect | 320 / 9 (0 / 0 / 9 / 0 / 0); left 0 | 320 / 9 (0 / 0 / 9 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| in_face | 160 / 88 (47 / 41 / 0 / 0 / 0); left 0 | 160 / 88 (47 / 41 / 0 / 0 / 0); left 0 | 160 / 112 (0 / 0 / 56 / 0 / 56); left 0 |
-| all | 2400 / 229 (173 / 41 / 15 / 0 / 0); left 0 | 2400 / 229 (173 / 41 / 15 / 0 / 0); left 0 | 2400 / 323 (0 / 0 / 68 / 0 / 264); left 0 |
+| start_boundary, inward | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, tangent | 320 / 126 (126 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 126 (126 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 211 (0 / 0 / 12 / 0 / 208 / 0); left 0 |
+| start_boundary, tangent + tilt | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, outward | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| enter_outside (aim, graze) | 640 / 6 (0 / 0 / 6 / 0 / 0 / 0); left 0 | 640 / 6 (0 / 0 / 6 / 0 / 0 / 0); left 0 | 640 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| reflect | 320 / 9 (0 / 0 / 9 / 0 / 0 / 0); left 0 | 320 / 9 (0 / 0 / 9 / 0 / 0 / 0); left 0 | 320 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| in_face | 160 / 88 (47 / 41 / 0 / 0 / 0 / 0); left 0 | 160 / 88 (47 / 41 / 0 / 0 / 0 / 0); left 0 | 160 / 112 (0 / 0 / 56 / 0 / 56 / 0); left 0 |
+| all | 2400 / 229 (173 / 41 / 15 / 0 / 0 / 0); left 0 | 2400 / 229 (173 / 41 / 15 / 0 / 0 / 0); left 0 | 2400 / 323 (0 / 0 / 68 / 0 / 264 / 0); left 0 |
 
 Geometries a,b,c,d,e,f, per class (the same columns)
 
 | class | today | flight2x | flight2x_forced |
 |---|---|---|---|
-| start_boundary, inward | 1920 / 31 (27 / 0 / 4 / 0 / 0); left 0 | 1920 / 31 (27 / 0 / 4 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, tangent | 1920 / 322 (322 / 0 / 0 / 0 / 0); left 0 | 1920 / 322 (322 / 0 / 0 / 0 / 0); left 0 | 1920 / 892 (0 / 0 / 34 / 0 / 881); left 0 |
-| start_boundary, tangent + tilt | 1919 / 6 (6 / 0 / 0 / 0 / 0); left 0 | 1919 / 6 (6 / 0 / 0 / 0 / 0); left 0 | 1919 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| start_boundary, outward | 1920 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| enter_outside (aim, graze) | 3840 / 104 (22 / 0 / 82 / 0 / 0); left 0 | 3840 / 104 (22 / 0 / 82 / 0 / 0); left 0 | 3840 / 17 (0 / 0 / 0 / 0 / 17); left 0 |
-| reflect | 1920 / 162 (122 / 0 / 40 / 0 / 0); left 0 | 1920 / 162 (122 / 0 / 40 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0); left 0 |
-| in_face | 960 / 374 (271 / 103 / 0 / 0 / 0); left 0 | 960 / 374 (271 / 103 / 0 / 0 / 0); left 0 | 960 / 588 (0 / 0 / 131 / 0 / 457); left 0 |
-| audit | 1728 / 1056 (0 / 584 / 472 / 0 / 0); left 0 | 1728 / 1056 (0 / 584 / 472 / 0 / 0); left 0 | 1728 / 83 (0 / 0 / 83 / 0 / 0); left 0 |
-| gate | 24 / 12 (0 / 8 / 4 / 0 / 0); left 0 | 24 / 12 (0 / 8 / 4 / 0 / 0); left 0 | 24 / 10 (0 / 0 / 10 / 0 / 0); left 0 |
-| all | 16151 / 2067 (770 / 695 / 602 / 0 / 0); left 0 | 16151 / 2067 (770 / 695 / 602 / 0 / 0); left 0 | 16151 / 1590 (0 / 0 / 258 / 0 / 1355); left 0 |
+| start_boundary, inward | 1920 / 31 (27 / 0 / 4 / 0 / 0 / 0); left 0 | 1920 / 31 (27 / 0 / 4 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, tangent | 1920 / 322 (322 / 0 / 0 / 0 / 0 / 0); left 0 | 1920 / 322 (322 / 0 / 0 / 0 / 0 / 0); left 0 | 1920 / 892 (0 / 0 / 34 / 0 / 881 / 0); left 0 |
+| start_boundary, tangent + tilt | 1919 / 6 (6 / 0 / 0 / 0 / 0 / 0); left 0 | 1919 / 6 (6 / 0 / 0 / 0 / 0 / 0); left 0 | 1919 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| start_boundary, outward | 1920 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| enter_outside (aim, graze) | 3840 / 104 (22 / 0 / 82 / 0 / 0 / 0); left 0 | 3840 / 104 (22 / 0 / 82 / 0 / 0 / 0); left 0 | 3840 / 17 (0 / 0 / 0 / 0 / 17 / 0); left 0 |
+| reflect | 1920 / 162 (122 / 0 / 40 / 0 / 0 / 0); left 0 | 1920 / 162 (122 / 0 / 40 / 0 / 0 / 0); left 0 | 1920 / 0 (0 / 0 / 0 / 0 / 0 / 0); left 0 |
+| in_face | 960 / 374 (271 / 103 / 0 / 0 / 0 / 0); left 0 | 960 / 374 (271 / 103 / 0 / 0 / 0 / 0); left 0 | 960 / 588 (0 / 0 / 131 / 0 / 457 / 0); left 0 |
+| audit | 1728 / 1056 (0 / 584 / 472 / 0 / 0 / 0); left 0 | 1728 / 1056 (0 / 584 / 472 / 0 / 0 / 0); left 0 | 1728 / 83 (0 / 0 / 83 / 0 / 0 / 0); left 0 |
+| gate | 24 / 12 (0 / 8 / 4 / 0 / 0 / 0); left 0 | 24 / 12 (0 / 8 / 4 / 0 / 0 / 0); left 0 | 24 / 10 (0 / 0 / 10 / 0 / 0 / 0); left 0 |
+| all | 16151 / 2067 (770 / 695 / 602 / 0 / 0 / 0); left 0 | 16151 / 2067 (770 / 695 / 602 / 0 / 0 / 0); left 0 | 16151 / 1590 (0 / 0 / 258 / 0 / 1355 / 0); left 0 |
 
 `start_boundary` lines by what is just behind and just ahead of the start (exact geometry; `events` = the boundary crossings at parameter 0 in the rule's order, a diagnosis). Each cell: judged / failing / short of length. `in` and `out` of the kind name are relative to ONE triangle of the point: at a vertex they do not say what is behind or ahead.
 
@@ -263,4 +265,4 @@ Geometries a,b,c,d,e,f, per class (the same columns)
 - ('touch_hull graze e,f', 'today'): {'case': 'e/0.0/offset', 'seed': 1, 'kind': 'touch_hull/edge/graze/exact', 'i': 1, 'P0': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'd': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'start': -1, 'leg': 0, 'leg_o': (100.05647563934326, 98.80223941802979, 2.455866813659668), 'leg_d': (-0.4564756393432674, -0.10223941802978231, -0.15586681365966815), 'what': ['chord'], 'info': None, 'err': 0.0, 'ref': [], 'trk': [(-1, 0.493069)]}
 
 lines sha256 af1d773ca82b91ed87b938378beec0d6ec553ddd16cad912e0d0342b2cffa2d1
-results sha256 adff91f0ce15fba3b7eb8e1f748131d10267748c9379c2b8aee0606dfc792fda
+results sha256 34921c9d317c920e69ddc3a4bb37e51592c0ae5e00429ee4d05f3b637a4dd5dc

@@ -9,7 +9,8 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
 
 * **Zero** on the reviewers' scripts (audit 0 of 1,728 at both deltas; gate model 0 of 32 at inset 0 and 1e-12) and on the
   existing full run of the four geometries (420,196 lines libm-free; 419,987 libm).
-* **No line is LOST** (no error return) by `flight2x` on any of the 619,814 new lines. But 57,377 of them fail (today's
+* **No line returns an error** from `flight2x` on any of the 619,814 new lines, **but 58 reflected rays are dropped with no
+  face to mirror on** (class 4), and 57,399 of the lines fail (today's
   rule: 180,426, of which 120,944 lost). Classes (a line may be in the mid-face and the cell-to-cell class: 114 are):
   1. **A visit of length 0 of the perturbed surface at a hull point the line holds exactly** (section 8.1), whether the
      exact line touches or crosses there, on convex hulls too: 23,495 lines (23,118 of the 93,190 exact `touch_hull`
@@ -20,12 +21,15 @@ Base `a6d8f322`. A measurement on constructed meshes in Python; nothing from the
   2. **A ray that runs in a face ends, or enters, in the MIDDLE of that face** (section 8.3): 32,596 lines, of the 61,856
      that run in a surface. The judge of the first version of this document did not look at a change to or from the
      outside, so its tables did not count them. Today's rule: 79. At a vacuum face the ray leaks mid-face; at a mirror
-     (`d . n == 0`) most of them bounce at that point without advancing (1,674 of 1,986 sampled).
+     (`d . n == 0`) most of them get no further: of 1,986 sampled, 721 bounce at that point without advancing and 1,066
+     are dropped with no face to mirror on.
   3. 967 changes of side from cell to cell in the middle of a face the line runs in (section 8.3).
-  4. 130 `repeated`: the mirror on a warped reflective face (section 8.2), 24 on (e) and 106 on (f).
+  4. **Mirrored rays on warped reflective faces** (section 8.2), on (e) and (f): 94 `repeated` (18 and 76; 34 of them never
+     advance) and 58 `noface` (12 and 46: the reflected ray is dropped). Before stage 8 this class read "130 `repeated`":
+     the harness mirrored on the old face where the rule finds none.
   5. **A ray that LEAVES the mesh at its start** (mesh just behind, outside just ahead) ends there; the reference, which
      looks only forward, demands a later re-entry: 303 lines on (f) (section 8.4). Whether that is a failure depends on a
-     convention that is not this task's to decide: **57,377 with them, 57,074 without them.** A QUESTION for the orchestrator.
+     convention that is not this task's to decide: **57,399 with them, 57,096 without them.** A QUESTION for the orchestrator.
 
 Earlier versions of this document did not run `start_boundary`, `enter_outside` and `reflect` on geometry (f) (a skip in
 `bound.py`). Their table showed 0 failing for inward and for outward starts and 6 for tangent + tilt; with (f) these are
@@ -43,6 +47,7 @@ Earlier versions of this document did not run `start_boundary`, `enter_outside` 
 | 6 | second review: `graze` contacts on the convex geometries and at warp 0, a `cross` kind (the line enters at a hull point) | done: jobs `20261222-140838-w616-BOUNDrev3-full`, `20261222-140851-w616-BOUNDrev3-rest`. The rule and the judge are unchanged; lines, their generator and one harness length (below) changed |
 
 | 7 | third review: every kind on geometry (f); start lines classed by what is behind and ahead; the leave-at-start case named; section 8.1's filter; diagnosis of the mirror repeats | done: jobs `20261222-184704-w616-BOUND5-abcd`, `20261222-184712-w616-BOUND5-ef` (c3d-standard-8), code `5fa4e252` (rule and judge unchanged; `bound.py` and new `mirrordiag.py`) |
+| 8 | fourth review: the face a ray of length 0 reports, the same in text and harness (section 2); a reflected leg with no face fails; sections 8.2 and 8.3 restated | done: jobs `20261222-213449-w616-BOUNDface2-abcd` (c3d-standard-8), `20261222-220540-w616-BOUNDface3-ef` (c3d-standard-4), code `ce38ef5c`. The rule's text is unchanged; harness and judge changed |
 
 From `docs/design/w6/w615-flight/`: `sh w616.sh <outdir> <jobs> quick` prints every table on the quick set (a few
 minutes on a laptop, every kind); `sh w616.sh <outdir> <jobs>` adds the full runs (hours on a laptop; the cloud runs
@@ -73,7 +78,7 @@ python3 bound.py --merge abcd.pkl ef.pkl > bound.md
 ```
 
 `--quick` runs 3 lines per case and sub-kind: **a zero in a quick table is not a result** (on (f) it shows 1 failing
-`flight2x` line of 168 in `start_boundary`, `enter_outside` and `reflect`; the full run has 772 of 67,141).
+`flight2x` line of 168 in `start_boundary`, `enter_outside` and `reflect`; the full run has 788 of 67,141).
 `sh w616.sh <outdir> <jobs> main` as one job does not fit a 120-minute cap.
 
 ## 1. The defect
@@ -139,7 +144,9 @@ face chosen below or NONE, never what it held before.**
 `reflect/edge` on geometry (a), offset, seed 1, line 2: without it the mirrored ray bounced for ever on the edge x = 99.1,
 y = 98.7). (iii) is reached where `d` goes out through a fan triangle of a WARPED face whose mean plane says `d . n <= 0`
 (section 8.2). Witness: f/0.05/offset, seed 1, `reflect/edge`, line 80. After the first mirror, on face 2, `d` points
-into face 2 (`d . n = -0.37`) and out through triangle 3 of face 99 (+0.016); the mean plane of face 99 gives -0.012.
+into face 2 (`d . n = -0.35`) and out through triangle 3 of face 99 (+0.020); the mean plane of face 99 gives -0.009
+(walked with the harness's mirror; with the mirror about the hit triangle the fourth review measured -0.37, +0.016 and
+-0.012, and the outcome is the same).
 
 **A change of the harness, not of the rule** (stage 8). The text above said "else none" before; the harness wrote
 `entered_via` only when it found a face, so the OLD face stayed: on the witness that is face 2, the one just mirrored on,
@@ -187,7 +194,8 @@ harness reports it as its own step outside; an implementation would add it to th
 also the distance travelled outside before the first chord, and it stops at the first exit from the mesh (a vacuum ray;
 a no-op on the convex geometries (a) to (d)). A ray fails if it is lost, its cell sequence differs, a chord or the
 outside distance differs by more than `B = 8 eps max(R, 1)`, it repeats zero-length steps, or, where the line is never
-inside, it does not end at once (total length at most 1e-9).
+inside, it does not end at once (total length at most 1e-9). Since stage 8 a reflected leg that ends with no boundary face
+also fails (`noface`): there is no wall to mirror on. It is shown as a sixth count.
 
 **The convention at the start (stated, not decided).** The reference looks at the line from parameter 0 FORWARD only:
 it cuts the line at the critical parameters above 0, and the first interval begins at 0, so what is behind the start is
@@ -256,9 +264,10 @@ Rows are sums over geometries (a) to (d) of the per-geometry rows of `results/w6
 ### 4c. The new kinds, full run (6 geometries, 4 warps, 2 offsets, 3 seeds, 100 lines per case, seed and sub-kind)
 
 619,814 judged lines on the six geometries. Each cell: **failing lines** (lost / wrong cell / chord or outside distance
-off / repeated / ends or enters mid-face); a line may be in more than one of the five. A line fails if ANY candidate start
+off / repeated / ends or enters mid-face, and a sixth, no face to mirror on, shown where it is not zero); a line may be in
+more than one. A line fails if ANY candidate start
 cell fails. Per sub-kind and per geometry class: `w615-flight/results/w616-bound-full.md` (the merge of the two jobs of
-stage 7). `left` = of the failing `flight2x` lines, those that leave the mesh at their start (section 8.4).
+stage 8). `left` = of the failing `flight2x` lines, those that leave the mesh at their start (section 8.4).
 
 | kind | lines | today | flight2x as of W6-15 | flight2x | left |
 |---|---|---|---|---|---|
@@ -267,7 +276,7 @@ stage 7). `left` = of the failing `flight2x` lines, those that leave the mesh at
 | start_boundary, tangent + tilt | 57,512 | 17542 (14691 / 1959 / 892 / 1 / 0) | 44403 (44109 / 290 / 0 / 5 / 0) | 310 (0 / 310 / 0 / 0 / 0) | 128 |
 | start_boundary, outward | 57,600 | 14228 (14160 / 68 / 0 / 0 / 0) | 45624 (45591 / 16 / 0 / 17 / 0) | 14 (0 / 14 / 0 / 0 / 0) | 9 |
 | enter_outside (aim, graze) | 115,197 | 12498 (9795 / 304 / 2399 / 2 / 0) | 115197 (115197 / 0 / 0 / 0 / 0) | 550 (0 / 0 / 0 / 0 / 550) | 0 |
-| reflect | 57,600 | 17028 (15674 / 237 / 1015 / 103 / 0) | 53738 (53528 / 117 / 0 / 93 / 0) | 131 (0 / 1 / 0 / 130 / 0) | 0 |
+| reflect | 57,600 | 17028 (15674 / 237 / 1015 / 103 / 0) | 53738 (53528 / 117 / 0 / 93 / 0) | 153 (0 / 1 / 0 / 94 / 0 / 58) | 0 |
 | in_face | 24,000 | 11009 (7114 / 3895 / 0 / 0 / 0) | 22324 (20776 / 18 / 171 / 0 / 2668) | 14278 (0 / 0 / 734 / 0 / 13544) | 0 |
 | audit (judged against the reference) | 6,894 | 3590 (2182 / 2 / 1405 / 566 / 0) | 6265 (6265 / 0 / 0 / 0 / 0) | **0** | 0 |
 | gate | 96 | 74 (62 / 0 / 12 / 6 / 0) | 64 (64 / 0 / 0 / 0 / 0) | **0** | 0 |
@@ -279,7 +288,7 @@ stage 7). `left` = of the failing `flight2x` lines, those that leave the mesh at
 | touch_hull, graze, near | 32,579 | 8315 (7279 / 771 / 264 / 1 / 0) | 32579 (32577 / 0 / 0 / 2 / 0) | **0** | |
 | touch_hull, cross, exact | 43,123 | 1329 (678 / 57 / 594 / 2 / 0) | 43123 (43123 / 0 / 0 / 0 / 0) | 69 (0 / 69 / 0 / 0 / 0) | |
 | touch_hull, cross, near | 43,015 | 16997 (3561 / 216 / 13220 / 1 / 0) | 43015 (43015 / 0 / 0 / 0 / 0) | **0** | |
-| all | 619,814 | 180426 (120944 / 20061 / 39272 / 693 / 79) | 549305 (539105 / 3213 / 1555 / 123 / 10343) | 57377 (0 / 7165 / 17600 / 130 / 32596) | 303 |
+| all | 619,814 | 180426 (120944 / 20061 / 39272 / 693 / 79) | 549305 (539105 / 3213 / 1555 / 123 / 10343) | 57399 (0 / 7165 / 17600 / 94 / 32596 / 58) | 303 |
 
 `start_boundary`, `enter_outside` and `reflect` on geometry (f) alone (the rows above include them):
 
@@ -290,7 +299,7 @@ stage 7). `left` = of the failing `flight2x` lines, those that leave the mesh at
 | start_boundary, tangent + tilt | 9,542 | 5315 (3031 / 1559 / 725 / 1 / 0) | 5701 (5419 / 278 / 0 / 5 / 0) | 304 (0 / 304 / 0 / 0 / 0) | 128 |
 | start_boundary, outward | 9,600 | 3124 (3063 / 61 / 0 / 0 / 0) | 5496 (5463 / 16 / 0 / 17 / 0) | 14 (0 / 14 / 0 / 0 / 0) | 9 |
 | enter_outside | 19,200 | 2038 (1822 / 35 / 181 / 2 / 0) | 19200 (19200 / 0 / 0 / 0 / 0) | **0** | 0 |
-| reflect | 9,600 | 2129 (1670 / 149 / 230 / 81 / 0) | 8998 (8826 / 103 / 0 / 69 / 0) | 107 (0 / 1 / 0 / 106 / 0) | 0 |
+| reflect | 9,600 | 2129 (1670 / 149 / 230 / 81 / 0) | 8998 (8826 / 103 / 0 / 69 / 0) | 123 (0 / 1 / 0 / 76 / 0 / 46) | 0 |
 
 First failing lines of `flight2x` on (f), one per sub-kind (chords as (cell, length); the walk has no chord in all of them
 but `edge/tan`). The full data of each is in the result file under `(kind (f), 'flight2x')`:
@@ -306,7 +315,8 @@ but `edge/tan`). The full data of each is in the result file under `(kind (f), '
 | start_boundary/apex/tantilt | f/0.00775/offset, 1, 28 | (18, 0.691184) |
 | start_boundary/apex/out | f/0.05/offset, 2, 38 | (16, 0.152919) (15, 0.343487) (6, 0.673404) |
 | start_boundary/edge/tan (mid-face; walk (8, 0.056819)) | f/0.00775/offset, 2, 25 | admissible cells |
-| reflect/face, edge, vertex, apex (`repeated`) | f/0.05/offset,1,87; f/0.00775/offset,3,88; f/0.02/offset,1,82; f/0.05/offset,1,96 | - |
+| reflect/face, edge (`noface`) | f/0.05/offset,1,87; f/0.00775/offset,2,69 | - |
+| reflect/vertex, apex (`repeated`) | f/0.02/offset,1,82; f/0.05/offset,1,96 | - |
 
 The lines in this run that are not judged by the reference (a chord within a factor 2 of 1e-9): 748. 61,856 lines run
 inside a surface and are judged by admissible cells. Lines the generator could not make are counted in the result file
@@ -334,23 +344,25 @@ Which run made which file of `results/`:
 
 | file | made by |
 |---|---|
-| `w616-bound-full.md` | jobs `20261222-184704-w616-BOUND5-abcd` and `20261222-184712-w616-BOUND5-ef` (`5fa4e252`), `bound.py --merge` of their saved results |
-| `w616-bound-warp0.md` | job `...-BOUND5-ef`: `bound.py --warps 0 --seeds 1 --n 40 --rules today,flight2x,flight2x_forced` |
-| `w616-mirrordiag.md` | job `...-BOUND5-ef`: `mirrordiag.py` |
+| `w616-bound-full.md` | jobs `20261222-213449-w616-BOUNDface2-abcd` and `20261222-220540-w616-BOUNDface3-ef` (`ce38ef5c`), `bound.py --merge` of their saved results |
+| `w616-bound-warp0.md` | job `...-BOUNDface3-ef`: `bound.py --warps 0 --seeds 1 --n 40 --rules today,flight2x,flight2x_forced` |
+| `w616-mirrordiag.md` | job `...-BOUNDface3-ef`: `mirrordiag.py` |
 | `w616-run-full.md` | job `20261222-090626-w616-BOUNDfix-main` (`6001f4aa`) |
 | `w616-run-warp0.md`, `w616-run-full-libm.md` | job `20261222-090635-w616-BOUNDfix-control` (`6001f4aa`) |
-| `w616-extra.md` | job `20261222-140851-w616-BOUNDrev3-rest` (`1cbfdbe3`) |
-| `w616-mirror0.md` | job `...-BOUNDfix-main` (`6001f4aa`) |
+| `w616-extra.md` | job `...-BOUNDface2-abcd`: `extra.py` |
+| `w616-mirror0.md` | job `...-BOUNDface2-abcd`: `mirror0.py` |
 
 ### 4e. Local and cloud
 
 The quick outputs of the libm-free harness are byte-identical between the laptop (macOS, Python 3.15.2) and the cloud
-(Linux, Python 3.12.3). `bound.py --quick` at warp 0.02 and at warp 0, with (f): job `20261222-184704-w616-BOUND5-abcd`
-(results sha256 `70c9238b...` and `1bbdf20e...`). Audit, gate model and `run.py` at warp 0.02 and 0: job
-`...-BOUNDrev3-rest`, their code unchanged since. `run.py --quick --libm` differs, which is the defect the review of W6-15
-found. The other full runs were made in the cloud only. Line hashes (sha256): new kinds, merged `cabd7dd6...`, results
-`ab4c81b7...`; existing full run libm-free `e9bbff9f...`, libm `dab1b878...` (both equal to the first version's); extra
-`cedb9f26...` (jumps and resumes only).
+(Linux, Python 3.12.3). At stage 8, `bound.py --quick` at warp 0.02 and at warp 0, with (f): job
+`...-BOUNDface3-ef` against the laptop (file sha256 `b7bc6e94...` and `7926a6b0...`). Audit and gate model were rerun on
+the laptop at stage 8 (the counts of 4a, unchanged); their local/cloud identity and that of `run.py` rest on job
+`20261222-140851-w616-BOUNDrev3-rest`, and `run.py` was not rerun in full (it reads `entered_via` only after a face
+crossing, which did not change). `run.py --quick --libm` differs, which is the defect the review of W6-15 found. The other
+full runs were made in the cloud only. Line hashes (sha256): new kinds, merged `cabd7dd6...` (the same lines as before
+stage 8), results `fbaf7f7e...`; existing full run libm-free `e9bbff9f...`, libm `dab1b878...` (both equal to the first
+version's); extra `cedb9f26...` (jumps and resumes only; unchanged).
 
 ## 5. A second rule change: a line that runs in a planar face
 
@@ -403,8 +415,8 @@ now cast from the original start, the steps before and after the jump judged as 
 on its original line. The bound `B` is unchanged. **Question:** accept this reference for a zero jump, or count the 15.
 
 Full run (`python3 extra.py`): **locate** 123,179 lines, 93,634 of them "outside"; in 326 its choice was not among the
-start cells of the full run; 11,655 fail: 8,151 end or enter mid-face (8.3), 3,497 are `touch_hull` lines on (a) to (e) (8.1), 4
-`start_boundary` lines on (e) (8.1) and 3 `reflect` lines on (e) (8.2). 211 more change side mid-face from cell to cell.
+start cells of the full run; 11,658 fail: 8,151 end or enter mid-face (8.3), 3,497 are `touch_hull` lines on (a) to (e) (8.1), 4
+`start_boundary` lines on (e) (8.1) and 6 `reflect` lines on (e) (8.2; 3 before stage 8). 211 more change side mid-face from cell to cell.
 **Jumps** 14,350 lines (7,440 onto a surface, 3,555 random, 3,355 of length 0): 0 failed (56 before BOUND 8, above).
 **Resumed** 18,000 lines: 0 failed. These three use (a) to (e); (f) is not run here.
 
@@ -654,6 +666,9 @@ convention, argued on its merits, not to make them pass); if no to (b), the rule
   not modelled. `mirror0.py` measures the mirror for `flight2x` only.
 * `run.py`, `extra.py` and `mirror0.py` were not run on geometry (f). `in_face` runs on it at warp 0 only.
 * The class of a start by what is behind and ahead is made for `start_boundary` only, at 2^-30 of the segment. `extra.py` (locate's choice) does now include the `graze` and `cross` kinds on (a) to (e). On the `exact` rows today's rule runs with a direction that is not a unit vector (its lengths scaled by `|d|`).
-* The faces reported for a ray of length 0 are not judged by a reference (only that the mirrored legs are right).
+* WHICH face is reported for a ray of length 0 is not judged by a reference: only that the mirrored legs are right and,
+  since stage 8, that a reflected leg has a face at all. On lines that are not mirrored a ray with no face fails nothing
+  (vacuum); `bound-full` lists them by kind (mostly lines tangent to or in a boundary face), and behind a reflective wall
+  each would be lost. The face choice by triangles is measured only on the 152 flagged lines (section 8.2), not as a rule.
 * Lines in surfaces are judged by admissible cells between critical points (weaker, section 3). Lines with a chord within a
   factor 2 of 1e-9 are not judged.
