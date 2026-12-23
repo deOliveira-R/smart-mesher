@@ -23,8 +23,12 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
   of the 459,600 grazing lines (21,826 of the g family), with another large part lying in the surface, where a difference
   cannot be decided.
 * Stage 4: none of the 484 lines today's tracker loses on the Kuhn control is lost by the rule; it loses 45 and 107 other
-  lines at the start (its candidates against `locate` at `tol.linear`).
+  lines at the start (its candidates against `locate` at `tol.linear`). No line of the named g set is lost, but zero-length
+  pairs rise (23,958 to 35,460) and one position error of 0.463 is unexplained.
 * Ordinary rays (2,000,000): no failure of either tracker (section 3.4).
+* **Rays that start far outside** (3e2 to 3e6 away, section 3.5): none lost and no wrong cell, but chords inside the mesh
+  are off by about `eps |start|` (up to 4.4e-10 at 3e6), over the harness's unchanged bound on 1,136 of 1,339 lines.
+  Today's model is far worse on the same lines.
 * **Time** (c3, section 5): on correctly drawn ordinary rays the prototype takes **3.32** times today's tracker (rays from
   uniform points, family G; the review's uniform rays gave 3.46) and **2.25** times (rays through a warped face, family F,
   where today's side is slower per step); **3.55** times on rays that stay in flat cells (3.97 and 3.75 in two other jobs).
@@ -37,8 +41,9 @@ Nothing in `crates/` changed; no bound, tolerance or test changed.
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ; 2,052 of them fail against the reference, 475 on flat meshes (section 1.1) |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
 | 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost, ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell (section 3.2) |
-| 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
+| 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost, but zero-length pairs rise and one position error of 0.463 is unexplained; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
 | 5 | timing, c3-standard-8 | done: ratio to today 3.32 (family G), 2.25 (family F), 3.55 (flat cells) |
+| 6 | rays that start far outside (added by the review) | done: 0 lost, 0 wrong cells; 1,136 of 1,339 lines over the chord bound (section 3.5) |
 
 ## 1. The compiled rule is the modelled rule
 
@@ -98,6 +103,11 @@ dumped lines. Command: `... run.sh 1k`, job `20261223-071706-w616-rust-s1k4` (c3
 | **all** | **78379** | 78092 | **2052** (475) | 214 | 701 | 2 | 714 / 567 | 5 | 195 / 76 (1.854) |
 
 The other 43 kinds: enter_outside/apex/aim, enter_outside/edge/aim, enter_outside/edge/graze, enter_outside/face/aim, enter_outside/face/graze, enter_outside/vertex/aim, enter_outside/vertex/graze, reflect/face, start_boundary/apex/in, start_boundary/apex/out, start_boundary/edge/in, start_boundary/edge/out, start_boundary/edge/tantilt, start_boundary/face/in, start_boundary/face/out, start_boundary/face/tantilt, start_boundary/vertex/in, start_boundary/vertex/out, touch_hull/apex/cross/exact, touch_hull/apex/cross/near, touch_hull/apex/enter/near, touch_hull/apex/graze/near, touch_hull/apex/inside/near, touch_hull/edge/cross/exact, touch_hull/edge/cross/near, touch_hull/edge/enter/near, touch_hull/edge/graze/near, touch_hull/edge/inside/near, touch_hull/vertex/cross/near, touch_hull/vertex/enter/near, touch_hull/vertex/graze/near, touch_hull/vertex/inside/near, run/apex, run/edge, run/limit, run/parallel, run/scatter, run/spoke, run/start_apex, run/start_edge, run/start_spoke, run/touch, run/triplane.
+
+**The first failing line of each kind**, with its case, seed, index, `P0`, `d`, start cell, leg, what failed, the reference
+and the walk, is in `w616-flight-rs/results/w616-kfirst.txt`: the 33 `W616|kfirst|` records of job s1k4, unchanged, one for
+each of the 24 failing kinds and each of flat and warped where it fails. The harness records no chord list as the reference
+of a `midend` or `noface` failure (`admissible` or `[]`), and rounds the chords of the walk to six digits.
 
 * **The rule returns no error on any of these lines, and it loses track length without saying so.** 271 lines that run in
   no surface end with less length in the mesh than they have (195 part of it, 76 the whole chord, up to 1.85 where the
@@ -201,6 +211,24 @@ the grazing set are mostly `rv along spoke` (13,928 line, 7,571 start), `rv spok
 tilt +-1e-9` (11,416, 11,358 line; 5,922, 5,925 start) and `probe off 1e-13 / 1e-9`; of the g family, `apex spoke random
 tilt 1e-10` (14,462 line, 7,253 start).
 
+**The 1,336 clear failures of the grazing set, by kind**, with the first line of each (the harness's `W615|example` lines of
+job s3mini, committed with both its examples per kind in `w616-flight-rs/results/w616-s3-first.txt`; none is lost or has a
+wrong chord sum):
+
+| kind | clear failures | first failing line: face, what differs |
+|---|---|---|
+| `rv bisector off -1e-6 line` | 376 | 48537: boundary 58 at 454.0470945 against 454.0470929 (1.7e-6) |
+| `rv bisector off 1e-6 line` | 302 | 47074: boundary 31 at 256.2228717 against 256.2228699 (1.8e-6) |
+| `rv apex tilt 1e-9 line` | 183 | 48708: boundary 107 at 366.7700311 against 366.7700078 (2.3e-5) |
+| `rv apex tilt -1e-9 line` | 169 | 44902: boundary 27 at 74.0669298 against 74.0669284 (1.4e-6) |
+| `rv bisector off -1e-6 start` | 106 | 110035: boundary 16 at 135.6026080 against 135.6026089 (8.9e-7) |
+| `rv bisector off 1e-6 start` | 75 | 47074: boundary 14 at 120.1283809 against 120.1283801 (8.4e-7) |
+| `rv spoke from midpoint line` | 51 | 46212: the cell sequence differs (the two sequences are in the file) |
+| `rv spoke from midpoint start` | 32 | 47315: the cell sequence differs (in the file) |
+| `probe tilt 0e0 off 1e-7` | 24 | 44788: boundary 48 at 394.1840565 against 394.1840527 (3.7e-6) |
+| `probe tilt 1e-9 off 1e-7` | 18 | 111266: boundary 16 at 126.4561779 against 126.4561763 (1.6e-6) |
+| all | **1,336** | |
+
 **Not settled, and not claimed as correct.**
 
 * The 1,336 clear failures of the rule on the grazing set: I did not check by exact arithmetic which side is right.
@@ -261,7 +289,8 @@ edited here.
 
 A rule meant to reproduce the chord of `(o, d)` to the bound of these tests cannot take `(o, fl(o + d))` as its line. The
 choices (exact predicates on a point and a direction, or a second point farther along the ray so that the relative
-rounding is smaller) are a design decision of the rule and were not tried. No bound was changed.
+rounding is smaller) are a design decision of the rule and were not tried. No bound was changed. A second limit of the
+same kind, for rays that start far outside, is in section 3.5.
 
 ### 3.4 Ordinary rays
 
@@ -277,6 +306,32 @@ each, the harness's bounds.
 
 So the failures of 3.1 and 3.2 are all of constructed grazing lines. The step counts differ by 44 in each family; I did
 not look at which steps.
+
+### 3.5 Rays that start far outside the mesh
+
+Command: `... run.sh 6`, job `20261223-082755-w616-RUST-s6b` (c3d-standard-4, 440 s; rows in `w616-flight-rs/results/w616-far.txt`). `far.py` builds the review's set (same seeds): on the
+harness geometries a to f, warps 0, 0.00775, 0.05 and 0.2, both offsets, a uniform point of the bounding box and a uniform
+direction, the start moved back 3e2 to 3e6. Reference and bound `B = 8 eps max(R, 1)` are the harness's, unchanged.
+The compiled rule then replays every walk of the Python rule on these lines (`s1.rs`): 1,339 lines, 4,081 steps, **0 lines differ** (same job), so the table's `flight2x` numbers are the compiled rule's walks.
+
+| start away | lines | rule: lost / wrong cell / chord over B / outside distance over B | rule: largest chord error | today's model: lost / chord over B | today: largest chord error |
+|---|---|---|---|---|---|
+| 3e2 | 270 | 0 / 0 / 143 / 17 | 5.3e-14 | 2 / 243 | 2.3e-11 |
+| 3e3 | 283 | 0 / 0 / 211 / 27 | 4.3e-13 | 5 / 263 | 2.6e-9 |
+| 3e4 | 264 | 0 / 0 / 260 / 22 | 3.5e-12 | 7 / 257 | 3.2e-7 |
+| 3e5 | 261 | 0 / 0 / 261 / 23 | 5.6e-11 | 9 / 252 | 2.2e-5 |
+| 3e6 | 261 | 0 / 0 / 261 / 39 | 4.4e-10 | 4 / 257 | 2.5e-3 |
+
+First failing line of the rule: geometry a, warp 0, origin, line 1, `P0 = (-226830.6320634352, 180839.91822984294,
+-76448.23664147012)`, `d = (0.7561031830571283, -0.6028010106392866, 0.25483115614683693)`: reference chord
+2.6451416219786728, walk 2.6451416220075936, error 2.9e-11 (B is 3.6e-15).
+
+**This is a property of the rule, not of the prototype.** Each length is a difference of two parameters rounded at the size
+of their distance from the line's origin, so a chord inside the mesh carries an error of about `eps |P0|` (at most
+1.33 `eps |P0|` in this set, `|P0|` the largest coordinate). Today's tracker moves its point to the mesh and is much worse
+here, but a rule that keeps the original line does not meet the bound of these tests for a far start as it is stated. The
+repair (for example a line origin moved near the mesh, which changes the line by its own rounding) is a design question and
+was not tried. The bound is not changed.
 
 ## 4. The Kuhn tet control (flat faces, the rule forced on)
 
@@ -295,6 +350,32 @@ Command: `... run.sh 4`, job `20261223-021104-w616-rust-s4` (330 s). Lines of `w
 
 So on the set asked about, the rule, switched on for these flat cells, loses none of the lines today's tracker loses. It
 is not clean on the `rv` edge lines.
+
+**The other failing figures of the same output** (rows `ALL` of job s4, reproduced by the review's job
+`20261223-075518-w616-RUSTrev2-own`), each as today -> rule:
+
+| set, jitter | lines with zero-length pairs (failures for the cut task's judge) | longest zero run | boundary position off (largest error) | ambiguous sequence failures | flicker (A, piece of at most 1e-6, A) |
+|---|---|---|---|---|---|
+| g family, 0 | 23,958 -> **35,460** | 5 -> 7 | 0 (3.6e-15) -> **6 (0.463)** | 5,934 -> 8,979 | 0 -> **1,571** |
+| g family, 0.1 | 24,355 -> **33,203** | 7 -> 9 | 0 (3.7e-12) -> 0 (3.1e-12) | 4,853 -> 4,049 | 0 -> **401** |
+| `rv` edge lines, 0 | 13,739 -> **24,838** | 5 -> 7 | 0 (1.8e-14) -> 0 (1.6e-15) | 11,031 -> 10,214 | 0 -> **420** |
+| `rv` edge lines, 0.1 | 17,564 -> **23,768** | 8 -> 9 | 0 (9.9e-10) -> 0 (9.1e-10) | 5,467 -> 104 | 0 -> **72** |
+
+So on a flat mesh the forced rule takes more zero-length steps than today's tracker on every one of the four sets, flickers
+where today's never does, and on 6 lines of the g family has a boundary off by up to 0.463. **The 0.463 is unexplained.**
+The 6 are of the kinds `g toward edge midpoint line` (2, the largest error among them) and `g toward edge midpoint start`
+(4, up to 0.153), all on lines that lie in the surface (no clear failure in either kind), where the judge books a difference
+as ambiguous; that is not an explanation of its size.
+
+**The first line of each of these figures** (job `20261223-082746-w616-RUST-s4g`, c3d-standard-4, 468 s; its eight `ALL` rows are those of job s4 to the character, the same stage with one more print in the copied harness,
+`patch.py`; no judge changed), in `w616-flight-rs/results/w616-s4-first.txt`: zero-length pairs, the first is of kind `rv along spoke line` for the `rv` edge lines and `g toward
+piece vertex line` for the g family (both trackers, both jitters); flicker, `rv bisector off 1e-12 line` (jitter 0) and `rv
+bisector off 1e-6 line` (0.1), `g+1e-9 toward piece vertex start` (g family); ambiguous failures, `rv apex tilt +-1e-9
+line`, `piece vertex toward g start` (g, 0) and `g toward edge midpoint line` (g, 0.1). The largest position error: `g toward
+edge midpoint line`, `o = [0.0, 0.33333333333333326, 0.5]`, `d = [0.6834861261734089, 0.6834861261734086,
+0.25630729731502827]`, boundary 1 at length 0.5 for the rule against 0.963087488839953 for the reference; the first of the
+`start` kind: `o = [-0.33333333333333337, -0.6666666666666667, 0.25]`, `d = [0.423999152002544, 0.847998304005088,
+0.317999364001908]`, boundary 2 at 0.8465023439590872 against 1.
 
 **The 45 and 107.** All have the cause `Candidates` and are lost at the first step, all from the family `rv bisector off
 1e-6 start`. First: jitter 0, edge 64-15, o = [-0.777778484884559, -0.4444437373376633, 0.08333333333333333], d =
@@ -367,7 +448,7 @@ jobs), and no measurement says what a tuned one would take.
 ## 6. Where the compiled rule differs from the document, and what had to be written
 
 * **Perturbation.** The Python's numeric `2^-400 * pert(v)` is not compiled: `eps` is symbolic, every quantity a polynomial
-  in `eps` with exact coefficients, its sign that of the first non-zero one. Stage 1 gives it the Python's `pert(v)` and
+  in `eps` with exact coefficients, its sign that of the first non-zero one. Stage 1 (and the replay of section 3.5) gives it the Python's `pert(v)` and
   compares every step; stages 2 to 5 use `pert` from SplitMix64 of the id. It is **not** the simulation of simplicity of
   today's tracker (`sm_math::sos`), so on an exact zero the two trackers may take different sides.
 * **Exact code written for it** (`flight.rs`, about 200 lines on top of `sm_math::exact`): the `eps` polynomial of an edge
@@ -393,4 +474,5 @@ jobs), and no measurement says what a tuned one would take.
   1.32 were not classified line by line.
 * Why today's tracker takes 697 ns per step on family F and 507 on family G (section 5), and why the ratio moves between
   jobs on one machine type.
+* Far starts (section 3.5) were run on the harness geometries only, not on the mini BEAVRS mesh; no repair was tried.
 * Meshes: the mini BEAVRS lattice, the slanted block, warped and Kuhn blocks and the harness geometries. No user model.

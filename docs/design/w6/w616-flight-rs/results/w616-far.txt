@@ -1,0 +1,20 @@
+# W6-16 RUST stage 6, job 20261223-082755-w616-RUST-s6b.
+W616|far|dumped 1339 lines|no unambiguous reference 9
+W616|far|start 3e2 away|flight2x_forced|lines 270|lost 0|wrong cell 0|chord over B 143|outside distance over B 17|largest chord error 5.32e-14|largest gap error 1.14e-13|largest chord error in eps*|P0| 1.33
+W616|far|start 3e2 away|today|lines 270|lost 2|wrong cell 0|chord over B 243|outside distance over B 255|largest chord error 2.34e-11|largest gap error 2.14e-11|largest chord error in eps*|P0| 309
+W616|far|start 3e3 away|flight2x_forced|lines 283|lost 0|wrong cell 0|chord over B 211|outside distance over B 27|largest chord error 4.29e-13|largest gap error 9.09e-13|largest chord error in eps*|P0| 0.883
+W616|far|start 3e3 away|today|lines 283|lost 5|wrong cell 0|chord over B 263|outside distance over B 276|largest chord error 2.57e-09|largest gap error 1.17e-09|largest chord error in eps*|P0| 4.46e+03
+W616|far|start 3e4 away|flight2x_forced|lines 264|lost 0|wrong cell 0|chord over B 260|outside distance over B 22|largest chord error 3.48e-12|largest gap error 7.28e-12|largest chord error in eps*|P0| 0.844
+W616|far|start 3e4 away|today|lines 264|lost 7|wrong cell 0|chord over B 257|outside distance over B 257|largest chord error 3.17e-07|largest gap error 9.06e-08|largest chord error in eps*|P0| 5.76e+04
+W616|far|start 3e5 away|flight2x_forced|lines 261|lost 0|wrong cell 0|chord over B 261|outside distance over B 23|largest chord error 5.56e-11|largest gap error 1.16e-10|largest chord error in eps*|P0| 1.28
+W616|far|start 3e5 away|today|lines 261|lost 9|wrong cell 0|chord over B 252|outside distance over B 252|largest chord error 2.18e-05|largest gap error 1.09e-05|largest chord error in eps*|P0| 3.62e+05
+W616|far|start 3e6 away|flight2x_forced|lines 261|lost 0|wrong cell 0|chord over B 261|outside distance over B 39|largest chord error 4.39e-10|largest gap error 9.31e-10|largest chord error in eps*|P0| 0.913
+W616|far|start 3e6 away|today|lines 261|lost 4|wrong cell 0|chord over B 257|outside distance over B 257|largest chord error 0.00248|largest gap error 0.00113|largest chord error in eps*|P0| 4.2e+06
+W616|far|first failing line of the rule|a/0.0/origin line 1|P0 (-226830.6320634352, 180839.91822984294, -76448.23664147012)|d (0.7561031830571283, -0.6028010106392866, 0.25483115614683693)|chord error 2.89e-11|B 3.55e-15|reference [(1, 2.6451416219786728)]|walk [(1, 2.6451416220075936)]
+W616|s1|far/2|lines 270|walks 270|steps 804|walks lost in Python 0|lines that differ 0
+W616|s1|far/3|lines 283|walks 283|steps 867|walks lost in Python 0|lines that differ 0
+W616|s1|far/4|lines 264|walks 264|steps 810|walks lost in Python 0|lines that differ 0
+W616|s1|far/5|lines 261|walks 261|steps 811|walks lost in Python 0|lines that differ 0
+W616|s1|far/6|lines 261|walks 261|steps 789|walks lost in Python 0|lines that differ 0
+W616|s1|TOTAL|meshes 48|lines 1339|walks 1339|steps 4081|walks lost in Python 0|lines that differ 0
+W616|s1|counters|Counters { steps: 4081, fresh: 1339, relocate: 0, enter: 1339, miss: 0, edge: 196960, edge_zero: 0, param: 8182, exact_cmp: 0, exact_round: 0, degenerate_param: 0 }
