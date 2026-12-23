@@ -45,7 +45,7 @@ fn apex_and_normal(m: &dyn MeshRead, f: FaceIx) -> (V3, V3) {
 /// against the mean plane), but a warped face is re-crossed at a macroscopic distance; (C) a start at the apex along a tangent.
 /// The expectation is the correct one (no ray lost, chord sum equals the hull chord) and is not to be weakened. It is the
 /// ACCEPTANCE CHECK of the tracker fix (mechanism A needs the contract change, mechanism B `walk.rs` `exit_generic`); it lives
-/// in the harness folder, not in the crate, because it is red today (see `graze-run.sh`).
+/// in the crate's test tree, ignored there and run by the CI job `tracker-grazing`, because it is red today.
 #[test]
 #[ignore = "red gate (F27): run by the CI job tracker-grazing, which stays red until the tracker is fixed"]
 fn rays_grazing_the_centre_of_a_warped_face_are_not_lost() {

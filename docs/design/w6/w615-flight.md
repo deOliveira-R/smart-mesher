@@ -6,6 +6,10 @@ Python 3 standard library only (`fractions`), harness in `docs/design/w6/w615-fl
 
 STATUS (staged commits; each commit updates this table): see section 0.
 
+W6-16 (`w616-bound.md`) continues this document: it gives the rule its boundary cases (section 6 step 1 is replaced
+there), changes the parameter of a triangle the line lies in, and corrects sections 4, 7e, 9, 11 and 12 here. The
+tables of sections 5 and 7 are those of W6-15, from the libm generators (`run.py --libm` makes the same lines).
+
 ## 0. Status
 
 | stage | content | state |
@@ -100,10 +104,13 @@ today's rule loses 529 of 1,728 at delta 0.02 and 630 at 0.2, and 0 on the plana
 through `locate`, here the exact cell just inside) and the exact tie rule. The harness therefore reproduces the defect
 that the acceptance test `graze_accept.rs` fails on.
 
-The warp-0 control of geometry (a) is not clean in the harness (a few wrong cells and chord errors on lines that run at 1e-9 to
-the plane): that is `exit_convex`'s `GRAZE_COS` skip of a face within `tol` of the line, a designed policy of planar faces
-(the cell of (a) is convex and planar at warp 0), not a defect of the prototype; it is the same policy that
-`w613-audit.md` 2a describes and it is outside this task.
+THE WARP-0 CONTROL (restated by W6-16). At warp 0 every face is planar, so `flight2x` runs today's code by
+construction, and the control measures TODAY's tracker on planar meshes; `flight2x_forced` runs the rule there anyway.
+Command: `python3 run.py --quick --warps 0 --rules today,flight2x,flight2x_forced` (all four geometries, both offsets,
+seed 1; `touch` is not generated: a flat face has nothing to touch). Result: today 1,811 lines, 21 wrong, 8 lost, 413
+chords over B; `flight2x` identical; `flight2x_forced` 1,812 lines, 0 wrong, 0 lost, 0 repeated, 0 chords. The failures
+of today's column are the planar policy of `exit_convex` / `exit_generic` (a face within `tol` of the line is skipped,
+`w613-audit.md` 2a) and are outside this task.
 
 ## 5. Stage 1 result: today's rule on geometry (a), the before-table
 
@@ -215,8 +222,8 @@ surface (the order of the perturbed line L_eps that the edge signs already descr
 | generic step through any face | the line is inherited (step 4) |
 | Limit step | line and consumed event kept, `pos = fl(o + t' uf)` (step 3) |
 | change of direction (scatter, `smrt_set_direction`) | `dir != flight_dir`: not valid by the equality; a fresh line from `pos` in the cell the particle is in (step 1; the cell may be corrected by a zero step) |
-| `smrt_set_state` / `state_in` | the equality decides; an old client's struct is garbage and fails it |
-| boundary face (leaves the mesh) | the ray ends, `flight_valid = 0` |
+| `smrt_set_state` / `state_in` | the equality decides for a struct of the RIGHT SIZE; it does not protect against an old C client (section 9) |
+| boundary face (leaves the mesh) | the ray ends, `flight_valid = 0`; starts, entry and reflection: `w616-bound.md` |
 | delta jump to a point inside the cell, replay of segment ends, region boundaries and reflection | NOT modelled (open, section 11) |
 
 ## 7. Results
@@ -394,7 +401,12 @@ in 7a to 7d ARE that run (same code, same commit of the harness), done locally o
 | `20261221-175719-w615-protoa-ab` | `python3 docs/design/w6/w615-flight/run.py --geoms a,b --jobs 8 --out $JOB_OUT/ab.json > $JOB_OUT/ab.md` |
 | `20261221-175732-w615-protoa-cd` | `python3 docs/design/w6/w615-flight/run.py --geoms c,d --jobs 8 --out $JOB_OUT/cd.json > $JOB_OUT/cd.md` |
 
-STATUS AT COMMIT TIME: both jobs were still `submitted` (waiting in the GCE CPU queue behind other agents' jobs, 7 in line); they had not started, so NO cloud numbers exist yet. The tables here are the local run of the identical command. When the jobs finish, `job wait <id>` and `job fetch <id> <dir>` give `ab.md/ab.json` and `cd.md/cd.json`, which must equal `results/{a,b,c,d}-all.json` line for line (the harness is deterministic: fixed seeds, no clock). The jobs were left queued for that comparison; cancel with `JOB_PROJECT=auto-git job cancel <id>` if it is not wanted.
+The jobs finished later (both exit 0) and are NOT equal to `results/*-all.json` line for line (final review of W6-15).
+Cloud totals: a and b together 209,699 lines, `flight2` and `flight2x` 0 failures; c and d together 210,288 lines,
+`flight2` 305 lost, 218 repeated, 1,143 chords (local: 307 / 223 / 1,142), `flight2x` 0. The line counts per case and
+rule are equal; `today`, `flight1` and `flight2` move by a few in 55 of 128 cells. Cause: the generators called `sin`,
+`cos`, `log10` and `10 **` (and `gauss`), whose last bit differs between macOS and Linux libm, so some lines differ in
+the last bit. W6-16 made the generators free of libm (`w616-bound.md` section 5).
 
 Quick mode for a reviewer: `python3 run.py --quick` (warp 0.02, seed 1, 220 lines per kind, both offsets, all four geometries and
 all rules; about 6 s on 9 cores; 1,990 lines: flight2x 0 failures, flight2 11). Ablation seen only in quick mode (not a full run): `flight1rl` (the clusters and nets of `flight1`
@@ -441,7 +453,11 @@ keeps the chord errors of `apex`/`touch`/`limit` and the (d) failures: the start
 | `flight_t` | f64 | 8 | parameter of `pos` on the line (validity, length of a step) |
 | `entered_tri` | u32 | 4 | the fan triangle crossed to enter (`NONE` at the start of a line); with `entered_via` it names the consumed event |
 
-Total 64 bytes with padding (7 f64 + 2 u32). Differences from `w614-track.md` section 4: `flight_s` (the end of the consumed
+Total 64 bytes with padding (7 f64 + 2 u32).
+
+AN OLD C CLIENT (corrected by W6-16): `SmrtState` is allocated by the caller. A library that writes the larger state into
+an old client's struct writes OUT OF BOUNDS; it does not merely fail the validity equality. The refusal (a version or
+size argument checked before any write) is a separate design (F29 item 1d). Differences from `w614-track.md` section 4: `flight_s` (the end of the consumed
 cluster, a parameter) is not needed, because the consumed event is an identity, not a parameter; `entered_tri` is needed
 (the proposal had dropped it). `|u|` is recomputed from `flight_o` and `flight_dir` (one `sqrt` per step) or kept as a
 ninth double. `entered_via` may be `NONE` while a line is held (the start of a line, after a Limit).
@@ -485,8 +501,10 @@ tested against this reference".
 * `locate` is not modelled: a located start is run from EVERY cell with a face within 1e-9 of the point, and a line fails if any
   of them fails (the number of lines on which every candidate fails is printed under the tables). The tracker's own `locate` of a
   point on a face may be better or worse.
-* Rays start inside the mesh; entry from outside (`enter_from_outside`, the complement) is not modelled; the audit's boundary
-  starts are covered only for today's rule (`audit1728.py`).
+* (W6-15) Rays start inside the mesh; entry from outside, starts on a boundary face and reflection were not covered, and
+  `flight2x` as written here FAILS them (1,340 of the 1,728 audit lines at delta 0.02). Covered by `w616-bound.md`.
+* (W6-15) Lines that run inside a planar face were skipped by the reference, and `flight2x` as written here loses some of
+  them; `w616-bound.md` section 2 changes the parameter of such a triangle.
 * The delta-tracking jump to a point inside a cell, the replay of segment ends (`segments.rs`), region boundaries and
   reflection, `C_BVH` cells and `smrt_set_state` with a foreign struct are not modelled (listed in the entry-point table).
 * Lines whose exact reference runs inside a fan triangle over a stretch, or has a chord within a factor 2 of 1e-9, are not
@@ -509,5 +527,16 @@ error 8.9e-16 (a few ulp of 1), also the INFO column 0. The repair has a price a
 and an exact order of events including a perturbation tie-break (section 10), the line held in every cell of a mixed mesh
 (section 8 change 5), and a 64 byte state (section 9). `flight2` (all-planar cells keep today's code) is NOT zero: it fails
 in (d), so the proposal's cell-level exception does not survive.
+
+The zero does NOT extend to rays that start on a boundary face, come from outside or are reflected, nor to lines in the
+plane of a face (section 11); `w616-bound.md` measures those with the repaired rule, **and it is NOT zero on them**: where a
+line holds a point of the hull exactly and the perturbed surface has a visit of length 0 there, the ray is ended at that
+point, whether the exact line touches or crosses the boundary there, on convex hulls too (a ray that only touches from
+outside reports a distance to the point; a ray that touches from inside, or enters there, loses chord, up to 2.30 on a
+mesh 2 wide); and a ray that runs in a face can end or enter in the middle of it (at a mirror it then stays at that
+point or is dropped with no face to mirror on). Mirrored rays on warped reflective faces can likewise bounce without
+advancing or be dropped with no face (`w616-bound.md` sections 2 and 8.2). A ray that STARTS at a hull vertex or apex holds it for any direction, and on a hull that is not convex it can be
+ended there with chord lost; and a ray that leaves the mesh at its start ends there, where the reference expects a later
+re-entry (a convention not decided). `w616-bound.md` sections 8.1, 8.3 and 8.4.
 
 This is a measurement of the rule on 4 constructed geometries in Python; section 11 lists what it does not cover. It does not show that an implementation in the tracker is correct or fast. The 'zero on everything' is a statement about the lines judged; lines skipped (reference-only reasons) are counted under each table.

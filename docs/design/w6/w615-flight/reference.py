@@ -81,6 +81,11 @@ def reference(M, P0, P1):
     o = frs(P0)
     d = (Fr(P1[0]) - o[0], Fr(P1[1]) - o[1], Fr(P1[2]) - o[2])
     dn = math.sqrt(float(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))
+    if surface_stretches(M, o, d):  # the line runs INSIDE a fan triangle: no cell is defined there, so no sequence
+        r = Ref()
+        r.onsurface, r.insurface, r.ambig, r.last_outside = True, True, False, True
+        r.seq, r.full, r.crit, r.evs, r.dn, r.gap, r.total, r.sinmin, r.ntri = [], [], [], [], dn, 0.0, 0.0, 1.0, 0
+        return r
     crit = set()
     onsurf = False
     ntri = 0
@@ -118,9 +123,9 @@ def reference(M, P0, P1):
     # the part after the last critical parameter is outside (checked)
     if cs:
         m = cs[-1] + 1
-        last = locate_exact(M, (o[0] + m * d[0], o[1] + m * d[1], o[2] + m * d[2]))
     else:
-        last = locate_exact(M, o)
+        m = Fr(1)  # not o itself: o may lie on the surface, where every cast is degenerate
+    last = locate_exact(M, (o[0] + m * d[0], o[1] + m * d[1], o[2] + m * d[2]))
     r = Ref()
     r.crit = cs
     r.last_outside = last == NONE
@@ -129,10 +134,16 @@ def reference(M, P0, P1):
     r.evs = sorted(evs)
     r.sinmin = max(sinmin, 1e-300)
     r.dn = dn
+    r.insurface = False
+    r.gap = gap_of([(c, l) for c, l, _ in cells])
     full = []
+    entered = False
     for c, l, _ in cells:
         if c == NONE:
+            if entered:
+                break  # a vacuum ray ends at its first exit (a no-op on a convex hull, geometries (a) to (d))
             continue
+        entered = True
         if full and full[-1][0] == c:
             full[-1][1] += l
         else:
@@ -142,6 +153,42 @@ def reference(M, P0, P1):
     r.ambig = any(0.5e-9 <= l <= 2e-9 for c, l in r.full)
     r.total = sum(l for c, l in r.full)
     return r
+
+
+def surface_stretches(M, o, d):
+    """[(s0, s1, triangle)]: the stretches of positive length, reaching s > 0, on which the exact line o + s d runs inside
+    a closed fan triangle."""
+    out = []
+    for fi, j, t in M.all_tris:
+        if t.n[0] * d[0] + t.n[1] * d[1] + t.n[2] * d[2] != 0 or dot3(t.n, sub3(t.A, o)) != 0:
+            continue
+        lo, hi = None, None
+        ok = True
+        for (P, Q) in ((t.A, t.B), (t.B, t.C), (t.C, t.A)):
+            e = sub3(Q, P)
+            f0 = dot3(cross3(e, sub3(o, P)), t.n)
+            f1 = dot3(cross3(e, d), t.n)
+            if f1 == 0:
+                if f0 < 0:
+                    ok = False
+                    break
+            elif f1 > 0:
+                lo = -f0 / f1 if lo is None else max(lo, -f0 / f1)
+            else:
+                hi = -f0 / f1 if hi is None else min(hi, -f0 / f1)
+        if ok and lo is not None and hi is not None and hi > lo and hi > 0:
+            out.append((lo, hi, t))
+    return out
+
+
+def gap_of(steps):
+    """Length travelled before the first chord above 1e-9 (cell NONE and slivers before it)."""
+    g = 0.0
+    for c, l in steps:
+        if c != NONE and l > 1e-9:
+            break
+        g += l
+    return g
 
 
 def merge_thresh(steps, thr):

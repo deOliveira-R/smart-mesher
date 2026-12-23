@@ -1,4 +1,5 @@
 """W6-15 PROTOA: the four constructed geometries (a) to (d). Public, constructed meshes only."""
+import random
 from core import *
 
 WARPS = [0.00775, 0.02, 0.05, 0.2]  # 0.00775: flatness cos = 1/sqrt(1+h^2) = 0.99997, the size of BEAVRS faces
@@ -80,7 +81,7 @@ def geom_b(delta, off):
         # interior face at corner k between cell k-1 and cell k
         b.face([c0, bk, tk, c1], (k - 1) % 4, k)
     m = b.finish("b", 4)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [i for i, f in enumerate(m.faces) if f.right != NONE]  # by structure, so that warp 0 runs too
     core = (b.verts[b.vid(c0)], b.verts[b.vid(c1)])
     m.edges = [dict(a=core[0], b=core[1], dirs=[(0, -1, 0.0), (0, 1, 0.0), (1, 0, 0), (-1, 0, 0)])]
     return m
@@ -117,7 +118,7 @@ def geom_c(w, off):
     b.face([(0, -1, -1), (1, -1, -1), (1, -1, g(1, -1)), (0, -1, 0)], 3, NONE)
     b.face([(0, 1, -1), (1, 1, -1), (1, 1, g(1, 1)), (0, 1, 0)], 3, NONE)
     m = b.finish("c", 4)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [2, 3]  # the surface z = w x y
     e0, e1 = b.verts[b.vid((0, -1, 0))], b.verts[b.vid((0, 1, 0))]
     # A -> C and C -> A (diagonal), D -> B and B -> D
     m.edges = [dict(a=e0, b=e1, dirs=[(-1, 0, -1), (1, 0, 1), (-1, 0, 1), (1, 0, -1)])]
@@ -147,14 +148,80 @@ def geom_d(w, off):
     b.face([(0, -1, 0), (1, -1, 0), (1, -1, 1), (-w, -1, 1)], 2, NONE)
     b.face([(0, 1, 0), (1, 1, 0), (1, 1, 1), (w, 1, 1)], 2, NONE)
     m = b.finish("d", 3)
-    m.warped = [i for i, f in enumerate(m.faces) if not f.planar]
+    m.warped = [7]  # W
     e0, e1 = b.verts[b.vid((0, -1, 0))], b.verts[b.vid((0, 1, 0))]
     # from A (below) up into B (x<0) or C (x>0), and back down
     m.edges = [dict(a=e0, b=e1, dirs=[(-0.3, 0, 1), (0.3, 0, 1), (-1, 0, 1), (1, 0, 1), (0.3, 0, -1), (-0.3, 0, -1), (1, 0, -1), (-1, 0, -1)])]
     return m
 
 
-GEOMS = {"a": geom_a, "b": geom_b, "c": geom_c, "d": geom_d}
+def geom_e(h, off):
+    """(e) W6-16: (a) with WARPED BOUNDARY faces too (saddle bottom and top; the side walls stay planar), so the hull is
+    not convex: a line can leave the mesh and come back (the reference stops at the first exit, as a vacuum ray does)."""
+    b = Builder(off)
+    b.ref = {0: (0, 0, -0.5), 1: (0, 0, 1.0)}
+    xy = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    s = [h, -h, h, -h]
+    W = [(x, y, z) for (x, y), z in zip(xy, s)]
+    lo = [(x, y, -1 + z) for (x, y), z in zip(xy, s)]
+    hi = [(x, y, 2 - z) for (x, y), z in zip(xy, s)]
+    b.face(W, 0, 1)
+    b.face(lo, 0, NONE)
+    b.face(hi, 1, NONE)
+    for k in range(4):
+        j = (k + 1) % 4
+        b.face([lo[k], lo[j], W[j], W[k]], 0, NONE)
+        b.face([W[k], W[j], hi[j], hi[k]], 1, NONE)
+    m = b.finish("e", 2)
+    m.edges = []
+    m.warped = [0, 1, 2]
+    return m
+
+
+def geom_f(w, off, n=3, seed=2):
+    """(f) W6-16 (the reviewer's grid): n^3 hexes on [0,2]^3, every vertex jittered by at most w per coordinate (on a
+    2^-10 grid), boundary vertices included: every face warped, the hull NOT convex at faces, edges and vertices."""
+    r = random.Random(seed)
+    b = Builder(off)
+    P = {}
+    for i in range(n + 1):
+        for j in range(n + 1):
+            for k in range(n + 1):
+                P[i, j, k] = tuple(2.0 * x / n + round(r.uniform(-w, w) * 1024) / 1024 for x in (i, j, k))
+    cid = lambda i, j, k: (i * n + j) * n + k
+    for i in range(n):
+        for j in range(n):
+            for k in range(n):
+                pts = [P[i + x, j + y, k + z] for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+                b.ref[cid(i, j, k)] = tuple(sum(p[a] for p in pts) / 8 for a in range(3))
+    for ax in range(3):
+        for i in range(n + 1):
+            for j in range(n):
+                for k in range(n):
+                    def v(j2, k2):
+                        t = [0, 0, 0]
+                        t[ax], t[(ax + 1) % 3], t[(ax + 2) % 3] = i, j2, k2
+                        return P[tuple(t)]
+
+                    def c(i2):
+                        t = [0, 0, 0]
+                        t[ax], t[(ax + 1) % 3], t[(ax + 2) % 3] = i2, j, k
+                        return cid(*t)
+
+                    ring = [v(j, k), v(j + 1, k), v(j + 1, k + 1), v(j, k + 1)]
+                    if i == 0:
+                        b.face(ring, c(0), NONE)
+                    elif i == n:
+                        b.face(ring, c(n - 1), NONE)
+                    else:
+                        b.face(ring, c(i - 1), c(i))
+    m = b.finish("f", n ** 3)
+    m.edges = []
+    m.warped = [f.ix for f in m.faces if not f.planar]
+    return m
+
+
+GEOMS = {"a": geom_a, "b": geom_b, "c": geom_c, "d": geom_d, "e": geom_e, "f": geom_f}
 
 
 def build(name, warp, offname):
