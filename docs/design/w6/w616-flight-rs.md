@@ -16,7 +16,9 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
   in all. 475 of the 2,052 are on flat meshes with the rule forced on them (181 of the mid-face ends).
 * **Against the ray `(o, d)`** the same walks fail on **11,586** of 78,123 judged lines (2,610 on flat meshes): 0 lost,
   521 wrong cell sequences, 9,874 chords over the bound, 117 with repeated zero-length steps (2 on its own line), 714 ending
-  and 567 entering mid-face; 56 of 67 kinds (32 of them show 0 against the rule's own line). Counted apart: 520 rays short
+  and 567 entering mid-face; at least 56 of 67 kinds (32 of them show 0 against the rule's own line in this sample). **The kind counts are lower
+  bounds from a sample** of 8 lines per case (40 per case and seed for `run/*`): a larger run of the 43 kinds with no
+  failure on the own line finds failures in 5 of them there and in 38 against `(o, d)` (section 1.2). Counted apart: 520 rays short
   by more than 1e-9 (97 with no chord), a count that includes small differences between the two lines (largest 2.3e-8 and
   6.4e-7 in two `cross/near` kinds) and is not 520 losses like those on the own line. Today's Python model on the same lines and reference: 32,868 fail, 22,255 of them lost.
 * Stages 2 and 3: **no line is lost** (no line of these sets ends in an error). The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
@@ -47,7 +49,7 @@ Nothing in `crates/` changed; no bound, tolerance or test changed.
 
 | stage | content | state |
 |---|---|---|
-| 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ; 2,052 of them fail against the rule's own line, 11,586 against the ray `(o, d)` (section 1.1) |
+| 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ; 2,052 of them fail against the rule's own line, 11,586 against the ray `(o, d)` (section 1.1); kinds with 0 there are not failure-free (section 1.2) |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
 | 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost, ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell (section 3.2) |
 | 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost, but zero-length pairs rise and one position error of 0.463 is unexplained; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
@@ -84,7 +86,8 @@ dumped lines. Command: `... run.sh 1k`, job `20261223-071706-w616-rust-s1k4` (c3
 
 **The reference of this first table is on the line through `o` and `fl(o + d)`** (`Line.o2` of the harness), which is the
 line the rule walks. So it says whether the rule is right about its own line, **not** whether the chords of the ray `(o, d)`
-are right: every zero in it, "the other 43 kinds" included, holds for that line only. The second table below judges against
+are right: every zero in it, "the other 43 kinds" included, holds for that line only. **And every zero is of this sample** (8 lines
+per case, 40 per case and seed for `run/*`), not a property of the kind: section 1.2. The second table below judges against
 `(o, d)`.
 
 | kind | dumped = compiled as Python | judged | failing (of them on a flat mesh) | wrong cell | chord off | repeated | ends / enters mid-face | no face | short of length: part / whole (most missing) |
@@ -113,14 +116,15 @@ are right: every zero in it, "the other 43 kinds" included, holds for that line 
 | `touch_hull/vertex/enter/exact` | 63 | 63 | 36 (0) | 36 | 0 | 0 | 0 / 0 | 0 | 36 / 0 (1.854) |
 | `touch_hull/vertex/graze/exact` | 480 | 480 | 174 (32) | 3 | 171 | 0 | 0 / 0 | 0 | 0 / 3 (1.734) |
 | `touch_hull/vertex/inside/exact` | 64 | 64 | 36 (0) | 36 | 0 | 0 | 0 / 0 | 0 | 36 / 0 (1.821) |
-| the other 43 kinds (on the line `fl(o + d)` only) | 61981 | 61713 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 |
+| the other 43 kinds (on the line `fl(o + d)` only; zeros of the sample, 5 of them fail in section 1.2) | 61981 | 61713 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 |
 | **all** | **78379** | 78092 | **2052** (475) | 214 | 701 | 2 | 714 / 567 | 5 | 195 / 76 (1.854) |
 
-The other 43 kinds: enter_outside/apex/aim, enter_outside/edge/aim, enter_outside/edge/graze, enter_outside/face/aim, enter_outside/face/graze, enter_outside/vertex/aim, enter_outside/vertex/graze, reflect/face, start_boundary/apex/in, start_boundary/apex/out, start_boundary/edge/in, start_boundary/edge/out, start_boundary/edge/tantilt, start_boundary/face/in, start_boundary/face/out, start_boundary/face/tantilt, start_boundary/vertex/in, start_boundary/vertex/out, touch_hull/apex/cross/exact, touch_hull/apex/cross/near, touch_hull/apex/enter/near, touch_hull/apex/graze/near, touch_hull/apex/inside/near, touch_hull/edge/cross/exact, touch_hull/edge/cross/near, touch_hull/edge/enter/near, touch_hull/edge/graze/near, touch_hull/edge/inside/near, touch_hull/vertex/cross/near, touch_hull/vertex/enter/near, touch_hull/vertex/graze/near, touch_hull/vertex/inside/near, run/apex, run/edge, run/limit, run/parallel, run/scatter, run/spoke, run/start_apex, run/start_edge, run/start_spoke, run/touch, run/triplane.
+The other 43 kinds (0 in this sample of 8 lines per case, 40 per case and seed for `run/*`; **not** a property of the kind,
+section 1.2): enter_outside/apex/aim, enter_outside/edge/aim, enter_outside/edge/graze, enter_outside/face/aim, enter_outside/face/graze, enter_outside/vertex/aim, enter_outside/vertex/graze, reflect/face, start_boundary/apex/in, start_boundary/apex/out, start_boundary/edge/in, start_boundary/edge/out, start_boundary/edge/tantilt, start_boundary/face/in, start_boundary/face/out, start_boundary/face/tantilt, start_boundary/vertex/in, start_boundary/vertex/out, touch_hull/apex/cross/exact, touch_hull/apex/cross/near, touch_hull/apex/enter/near, touch_hull/apex/graze/near, touch_hull/apex/inside/near, touch_hull/edge/cross/exact, touch_hull/edge/cross/near, touch_hull/edge/enter/near, touch_hull/edge/graze/near, touch_hull/edge/inside/near, touch_hull/vertex/cross/near, touch_hull/vertex/enter/near, touch_hull/vertex/graze/near, touch_hull/vertex/inside/near, run/apex, run/edge, run/limit, run/parallel, run/scatter, run/spoke, run/start_apex, run/start_edge, run/start_spoke, run/touch, run/triplane.
 
 **The first failing line of each kind**, with its case, seed, index, `P0`, `d`, start cell, leg, what failed, the reference
 and the walk, is in `w616-flight-rs/results/w616-kfirst.txt`: the 33 `W616|kfirst|` records of job s1k4, unchanged, one for
-each of the 24 failing kinds and each of flat and warped where it fails. The reference field is not always a chord list: it is
+each of the 24 kinds that fail in this sample (a lower bound) and each of flat and warped where it fails. The reference field is not always a chord list: it is
 `admissible` for the `midend` failures and for the `chord` failures of `audit` and `gate`, `[]` for `noface`, and `[]` for
 the `chord` failures of `touch_hull/*/graze/exact`, where `[]` is the reference itself (no chord expected). The chords of
 the walk are rounded to six digits.
@@ -221,7 +225,8 @@ counted apart and does not by itself make a line fail.
 | `run/touch` | 1104 of 3840 | 0 | 525 | 0 / 0 / 525 / 0 | 5.7e-10 | 2693 | 2548 / 8 / 136 / 1876 | 5.99e-10 |
 | `run/triplane` | 864 of 4787 | 0 | 2315 | 0 / 0 / 2315 / 0 | 4.9e-06 | 2590 | 103 / 7 / 2480 / 0 | 1.18e-05 |
 
-No failure of the rule on either reference: `start_boundary/apex/in`, `start_boundary/apex/out`, `start_boundary/edge/in`, `start_boundary/edge/out`, `start_boundary/face/in`, `start_boundary/face/out`, `start_boundary/vertex/out`, `touch_hull/apex/cross/exact`, `touch_hull/edge/cross/exact`, `run/edge`, `run/start_edge` (today's model fails on lines of all but `start_boundary/apex/out`;
+No failure of the rule on either reference **in this sample** (8 lines per case, 40 per case and seed for `run/*`; six of
+these eleven fail with more lines, section 1.2): `start_boundary/apex/in`, `start_boundary/apex/out`, `start_boundary/edge/in`, `start_boundary/edge/out`, `start_boundary/face/in`, `start_boundary/face/out`, `start_boundary/vertex/out`, `touch_hull/apex/cross/exact`, `touch_hull/edge/cross/exact`, `run/edge`, `run/start_edge` (today's model fails on lines of all but `start_boundary/apex/out`;
 rows in `w616-flight-rs/results/w616-truth.txt`, which also splits every kind into flat and warped meshes). The first failing
 line of each kind against `(o, d)`, for the rule and for today's model, with its case, `P0`, `d`, reference and walk, is in
 `w616-flight-rs/results/w616-truth-first.txt`.
@@ -236,10 +241,87 @@ line of each kind against `(o, d)`, for the rule and for today's model, with its
   of 416 lines are "same line": all 416 lines of each kind run in a surface on `(o, d)` as on `fl(o + d)` (a local count
   with `surface_stretches`), so both are judged by the admissible cells. Of the `audit` lines 96 of 8,640 run in a surface,
   of the `gate` lines 12 of 120, the same on both lines.
-* **The `run/*` kinds are all clean on the rule's own line; nine of the eleven are not against `(o, d)`.** Against `(o, d)`: `triplane` 2,315 of 4,787, `spoke` 1,486 of
+* **The `run/*` kinds show no failure on the rule's own line in this sample (nor in section 1.2's, which is no proof that
+  there is none); nine of the eleven fail against `(o, d)`.** Against `(o, d)`: `triplane` 2,315 of 4,787, `spoke` 1,486 of
   4,736 (52 wrong sequences, largest 4.7e-5), `limit` 888, `apex` 832, `parallel` 640, `touch` 525, `start_spoke` 117,
   `scatter` 69, `start_apex` 10; `edge` and `start_edge` 0. These kinds aim at grazing contacts, where a turn of the
   direction by the rounding of `o + d` moves a chord by far more than `B`; I did not classify them line by line.
+
+### 1.2 The zeros of section 1.1 are of a sample: the same kinds with more lines
+
+A kind with 0 in section 1.1 had 8 lines per case (40 per case and seed for `run/*`). `zeros.py` runs the 43 kinds with no
+failure on the own line again: generators, judges and bound unchanged, rule `flight2x_forced`, seed 1 only, warps 0,
+0.00775, 0.05 and 0.2 (no 0.02), both offsets, 60 lines per case, 150 for `run/*`, geometries a to f (a to d for `run/*`).
+Command: `bash docs/design/w6/w616-flight-rs/run.sh 1z`, job `20261223-100844-w616-rust-s1z` (c3d-standard-8, 1,855 s).
+This is the Python `flight2x`, which stage 1 shows the compiled rule to equal on stage 1's lines; these new lines were
+not replayed by the compiled rule. The review's own run (the same parameters, fewer kinds, `run/*` on b to d) found the same
+failing counts and first lines on the kinds it ran.
+
+**On the rule's own line, 5 of the 43 kinds fail**, 14 lines, all on warped meshes:
+
+| kind | failing / judged | first failing line: case, index; `P0`; `d` | reference, walk |
+|---|---|---|---|
+| `touch_hull/apex/cross/exact` | 4 / 2880 | e/0.2/origin, 45; (0.6317729949951172, -0.18212127685546875, -1.084792137145996); (-0.6317729949951172, 0.18212127685546875, 0.0847921371459961) | 1.04934 in cell 0; only the outside piece up to the hull point: **the whole chord is lost** |
+| `start_boundary/apex/out` | 2 / 2880 | f/0.2/offset, 38; (101.116845703125, 99.7087890625, 1.3178222656249998); (-0.9993430459072118, 0.025654953054786184, 0.025598827720294603) | 0.00101456 in cell 1; nothing |
+| `start_boundary/vertex/out` | 1 / 2880 | f/0.2/origin, 54; (1.814453125, 1.2972005208333333, 0.5113932291666666); (0.24941269641182737, 0.6005836660106674, 0.7596660891403332) | 1.0482 and 0.204776; nothing |
+| `start_boundary/vertex/in` | 2 / 2880 | f/0.2/origin, 38; (0.7565104166666666, 0.6617838541666666, -0.111328125); (-0.053125138639101316, 0.9739445928628726, 0.22047596167779715) | 0.0596636 and 0.45495; nothing |
+| `reflect/face` | 5 / 2880 | e/0.2/origin, 43, leg 4 (the Python harness's mirror) | "no face to mirror on" |
+
+**Against `(o, d)`, 38 of the 43 fail.** Among the eleven listed in section 1.1 as zero on both references, three fail on
+the own line (above, the first three), and three against `(o, d)` only, by little more than the bound:
+`start_boundary/face/in` 2 (first e/0.0/origin line 25, error 5.2e-15), `start_boundary/edge/in` 2 (f/0.0/offset line 52,
+2.5e-13), `start_boundary/face/out` 1 (f/0.05/offset line 24, 2.9e-13). Still 0 on both, on 60 or 150 lines per case and
+therefore still not shown failure-free: `start_boundary/apex/in`, `start_boundary/edge/out`, `touch_hull/edge/cross/exact`,
+`run/edge`, `run/start_edge`.
+
+| kind | judged: own line / `(o, d)` | own line: failing (wrong / chord / repeated) | `(o, d)`: failing (on a flat mesh) | `(o, d)`: wrong / chord / repeated |
+|---|---|---|---|---|
+| `enter_outside/apex/aim` | 2880 / 2880 | 0 (0 / 0 / 0) | 31 (8) | 3 / 28 / 0 |
+| `enter_outside/edge/aim` | 2880 / 2880 | 0 (0 / 0 / 0) | 270 (77) | 0 / 270 / 13 |
+| `enter_outside/edge/graze` | 2880 / 2880 | 0 (0 / 0 / 0) | 170 (43) | 1 / 169 / 13 |
+| `enter_outside/face/aim` | 2880 / 2880 | 0 (0 / 0 / 0) | 22 (8) | 0 / 22 / 0 |
+| `enter_outside/face/graze` | 2880 / 2880 | 0 (0 / 0 / 0) | 30 (7) | 0 / 30 / 0 |
+| `enter_outside/vertex/aim` | 2880 / 2880 | 0 (0 / 0 / 0) | 436 (126) | 6 / 430 / 46 |
+| `enter_outside/vertex/graze` | 2880 / 2880 | 0 (0 / 0 / 0) | 191 (50) | 2 / 189 / 26 |
+| `reflect/face` | 2880 / 2880 | 5 (0 / 0 / 1) | 43 (13) | 0 / 38 / 1 |
+| `start_boundary/apex/in` | 2880 / 2880 | 0 (0 / 0 / 0) | 0 (0) | 0 / 0 / 0 |
+| `start_boundary/apex/out` | 2880 / 2880 | 2 (2 / 0 / 0) | 2 (0) | 2 / 0 / 0 |
+| `start_boundary/edge/in` | 2880 / 2880 | 0 (0 / 0 / 0) | 2 (1) | 0 / 2 / 0 |
+| `start_boundary/edge/out` | 2880 / 2880 | 0 (0 / 0 / 0) | 0 (0) | 0 / 0 / 0 |
+| `start_boundary/edge/tantilt` | 2876 / 2876 | 0 (0 / 0 / 0) | 23 (0) | 0 / 23 / 0 |
+| `start_boundary/face/in` | 2880 / 2880 | 0 (0 / 0 / 0) | 2 (1) | 0 / 2 / 0 |
+| `start_boundary/face/out` | 2880 / 2880 | 0 (0 / 0 / 0) | 1 (0) | 0 / 1 / 0 |
+| `start_boundary/face/tantilt` | 2869 / 2869 | 0 (0 / 0 / 0) | 17 (0) | 0 / 17 / 0 |
+| `start_boundary/vertex/in` | 2880 / 2880 | 2 (2 / 0 / 0) | 4 (0) | 2 / 2 / 0 |
+| `start_boundary/vertex/out` | 2880 / 2880 | 1 (1 / 0 / 0) | 1 (0) | 1 / 0 / 0 |
+| `touch_hull/apex/cross/exact` | 2880 / 2880 | 4 (4 / 0 / 0) | 4 (0) | 4 / 0 / 0 |
+| `touch_hull/apex/cross/near` | 2880 / 2880 | 0 (0 / 0 / 0) | 1066 (339) | 11 / 1055 / 0 |
+| `touch_hull/apex/enter/near` | 360 / 360 | 0 (0 / 0 / 0) | 186 (0) | 111 / 75 / 0 |
+| `touch_hull/apex/graze/near` | 720 / 720 | 0 (0 / 0 / 0) | 108 (0) | 66 / 42 / 0 |
+| `touch_hull/apex/inside/near` | 720 / 720 | 0 (0 / 0 / 0) | 264 (0) | 71 / 193 / 0 |
+| `touch_hull/edge/cross/exact` | 2870 / 2870 | 0 (0 / 0 / 0) | 0 (0) | 0 / 0 / 0 |
+| `touch_hull/edge/cross/near` | 2841 / 2858 | 0 (0 / 0 / 0) | 1052 (293) | 37 / 1015 / 0 |
+| `touch_hull/edge/enter/near` | 322 / 322 | 0 (0 / 0 / 0) | 197 (0) | 76 / 121 / 0 |
+| `touch_hull/edge/graze/near` | 2696 / 2758 | 0 (0 / 0 / 0) | 762 (172) | 250 / 512 / 21 |
+| `touch_hull/edge/inside/near` | 353 / 353 | 0 (0 / 0 / 0) | 192 (0) | 59 / 133 / 0 |
+| `touch_hull/vertex/cross/near` | 2873 / 2880 | 0 (0 / 0 / 0) | 752 (187) | 41 / 709 / 2 |
+| `touch_hull/vertex/enter/near` | 358 / 358 | 0 (0 / 0 / 0) | 190 (0) | 132 / 58 / 0 |
+| `touch_hull/vertex/graze/near` | 2833 / 2880 | 0 (0 / 0 / 0) | 636 (141) | 185 / 451 / 126 |
+| `touch_hull/vertex/inside/near` | 360 / 360 | 0 (0 / 0 / 0) | 183 (0) | 158 / 25 / 0 |
+| `run/apex` | 4800 / 4800 | 0 (0 / 0 / 0) | 860 (456) | 0 / 860 / 0 |
+| `run/edge` | 3600 / 3600 | 0 (0 / 0 / 0) | 0 (0) | 0 / 0 / 0 |
+| `run/limit` | 4800 / 4800 | 0 (0 / 0 / 0) | 929 (479) | 0 / 882 / 61 |
+| `run/parallel` | 4717 / 4717 | 0 (0 / 0 / 0) | 640 (276) | 0 / 640 / 0 |
+| `run/scatter` | 4791 / 4791 | 0 (0 / 0 / 0) | 52 (0) | 0 / 52 / 0 |
+| `run/spoke` | 4732 / 4726 | 0 (0 / 0 / 0) | 1505 (479) | 49 / 1456 / 0 |
+| `run/start_apex` | 4800 / 4800 | 0 (0 / 0 / 0) | 11 (0) | 0 / 11 / 0 |
+| `run/start_edge` | 3600 / 3600 | 0 (0 / 0 / 0) | 0 (0) | 0 / 0 / 0 |
+| `run/start_spoke` | 4673 / 4673 | 0 (0 / 0 / 0) | 106 (0) | 0 / 106 / 0 |
+| `run/touch` | 3599 / 3598 | 0 (0 / 0 / 0) | 431 (0) | 0 / 431 / 0 |
+| `run/triplane` | 4789 / 4789 | 0 (0 / 0 / 0) | 2318 (434) | 0 / 2318 / 0 |
+
+No line of this run is lost (ends in an error). The counts and the first failing line of each kind and reference are in
+`w616-flight-rs/results/w616-zeros.txt` and `w616-zeros-first.txt`.
 
 ## 2. The slanted block
 
@@ -618,6 +700,8 @@ jobs), and no measurement says what a tuned one would take.
 
 * The `bound.py` kinds that fail (section 1.1) were judged on the harness geometries only, not run on the mini BEAVRS
   mesh, and the mirror is not implemented in the compiled rule.
+* The kind counts of section 1.1 are lower bounds: a kind with 0 there, or in section 1.2, is 0 for the lines run, not for
+  the kind. Section 1.2 ran one seed, four warps, and only the kinds that were 0 on the own line.
 * That task did not pass its review; the rule is compiled as its document states it.
 * The 110 other chord-sum failures, the 1,336 and 4,587 sequence differences and the boundary-position errors of 2.40 and
   1.32 were not classified line by line.
