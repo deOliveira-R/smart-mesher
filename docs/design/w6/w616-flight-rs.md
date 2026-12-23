@@ -193,7 +193,6 @@ in the surface, "ambiguous" for one that does):
 | failing lines, clear / ambiguous | 39,743 / 35,996 | **1,336** / 18,181 | 39,598 / 12,877 | 0 / 1,709 |
 
 **Which lines have no sequence verdict.** Where the reference is unresolved the judge stops before comparing cells or
-**Which lines have no sequence verdict.** Where the reference is unresolved the judge stops before comparing cells or
 positions: 88,122 lines of the rule's grazing set and 21,826 of its g family have **no sequence verdict at all**. On a line
 in the surface the judge compares but books any failure as ambiguous, because the reference is ambiguous there: 233,076 and
 64,004 lines. From the counts per kind, the lines in one group or the other (no usable sequence verdict) are between
