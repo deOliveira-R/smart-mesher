@@ -106,8 +106,10 @@ The other 43 kinds: enter_outside/apex/aim, enter_outside/edge/aim, enter_outsid
 
 **The first failing line of each kind**, with its case, seed, index, `P0`, `d`, start cell, leg, what failed, the reference
 and the walk, is in `w616-flight-rs/results/w616-kfirst.txt`: the 33 `W616|kfirst|` records of job s1k4, unchanged, one for
-each of the 24 failing kinds and each of flat and warped where it fails. The harness records no chord list as the reference
-of a `midend` or `noface` failure (`admissible` or `[]`), and rounds the chords of the walk to six digits.
+each of the 24 failing kinds and each of flat and warped where it fails. The reference field is not always a chord list: it is
+`admissible` for the `midend` failures and for the `chord` failures of `audit` and `gate`, `[]` for `noface`, and `[]` for
+the `chord` failures of `touch_hull/*/graze/exact`, where `[]` is the reference itself (no chord expected). The chords of
+the walk are rounded to six digits.
 
 * **The rule returns no error on any of these lines, and it loses track length without saying so.** 271 lines that run in
   no surface end with less length in the mesh than they have (195 part of it, 76 the whole chord, up to 1.85 where the
@@ -328,8 +330,8 @@ First failing line of the rule: geometry a, warp 0, origin, line 1, `P0 = (-2268
 
 **This is a property of the rule, not of the prototype.** Each length is a difference of two parameters rounded at the size
 of their distance from the line's origin, so a chord inside the mesh carries an error of about `eps |P0|` (at most
-1.33 `eps |P0|` in this set, `|P0|` the largest coordinate). Today's tracker moves its point to the mesh and is much worse
-here, but a rule that keeps the original line does not meet the bound of these tests for a far start as it is stated. The
+1.33 `eps |P0|` in this set, `|P0|` the largest coordinate). Today's model (the Python one; `sm-rt` itself was not run on these lines) is much worse here, by a
+mechanism that was not checked, but a rule that keeps the original line does not meet the bound of these tests for a far start as it is stated. The
 repair (for example a line origin moved near the mesh, which changes the line by its own rounding) is a design question and
 was not tried. The bound is not changed.
 
@@ -464,6 +466,9 @@ jobs), and no measurement says what a tuned one would take.
   layout. The start cell is `init_state`'s of today's tracker.
 * **Not implemented** (the harnesses do not ask for them): anything of the tracker but `step` with a distance limit on one
   mesh: no reflective or periodic action, regions, complement, instances or the C API.
+* **Far starts.** The rule as stated keeps the original line, so a chord inside the mesh carries an error of about
+  `eps |P0|` for a start far outside (at most 1.33 `eps |P0|` in section 3.5's set, 4.4e-10 at 3e6), over the bound `B` of
+  these tests. This is so for the document's rule and the compiled one alike (section 3.5).
 
 ## 7. Not covered
 
@@ -475,4 +480,6 @@ jobs), and no measurement says what a tuned one would take.
 * Why today's tracker takes 697 ns per step on family F and 507 on family G (section 5), and why the ratio moves between
   jobs on one machine type.
 * Far starts (section 3.5) were run on the harness geometries only, not on the mini BEAVRS mesh; no repair was tried.
+  `sm-rt` itself was not run on them (the "today" side is the Python model), and the review's first set (1,500 lines, 1e2
+  to 1e6 away) was not re-run; only its second set was.
 * Meshes: the mini BEAVRS lattice, the slanted block, warped and Kuhn blocks and the harness geometries. No user model.
