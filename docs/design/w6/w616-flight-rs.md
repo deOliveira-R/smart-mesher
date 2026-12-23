@@ -9,7 +9,7 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 
 * Stage 1: the compiled rule is the modelled one (0 of 78,379 lines differ).
 * Stages 2 and 3: **no line is lost.** The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
-  bound (it walks the rounded line `fl(o + d)`); 1 wrong cell in that set's planar control as counted (by exact
+  bound (the first one is explained: the rule walks the rounded line `fl(o + d)`; the other 110 were not classified); 1 wrong cell in that set's planar control as counted (by exact
   arithmetic a chord riding a face); and **pairs of zero-length steps, which those judges count as failures**: 125,717
   and 153,094 traces in that set (today 6,225 and 65,278), 56,082 and 28,457 lines of the cut task's sets (today 18,957
   and 8,809), 6 of the `rv_graze` lines.
