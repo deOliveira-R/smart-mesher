@@ -18,7 +18,9 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
   521 wrong cell sequences, 9,874 chords over the bound, 117 with repeated zero-length steps (2 on its own line), 714 ending
   and 567 entering mid-face; at least 56 of 67 kinds (32 of them show 0 against the rule's own line in this sample). **The kind counts are lower
   bounds from a sample** of 8 lines per case (40 per case and seed for `run/*`): a larger run of the 43 kinds with no
-  failure on the own line finds failures in 5 of them there and in 38 against `(o, d)` (section 1.2). Counted apart: 520 rays short
+  failure on the own line finds failures in 5 of them there and in 38 against `(o, d)` (section 1.2). Of the 14 lines failing
+  on the own line 9 are rays short of their length with a wrong sequence (`start_boundary/apex/out`, `vertex/in`,
+  `vertex/out`, `touch_hull/apex/cross/exact`; the first of each kind has no chord in the mesh at all), 5 are `reflect/face`. Counted apart: 520 rays short
   by more than 1e-9 (97 with no chord), a count that includes small differences between the two lines (largest 2.3e-8 and
   6.4e-7 in two `cross/near` kinds) and is not 520 losses like those on the own line. Today's Python model on the same lines and reference: 32,868 fail, 22,255 of them lost.
 * Stages 2 and 3: **no line is lost** (no line of these sets ends in an error). The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
@@ -148,7 +150,8 @@ the walk are rounded to six digits.
 
 **Second table: against the ray `(o, d)`.** `truth.py` runs the unchanged judges twice on the same dumped lines and walks,
 once with the harness's reference and once with the reference on the exact line `o + s d` (rationals); only the reference is
-swapped, and the bound `B` is unchanged. Command: `... run.sh 1t`, job `20261223-090217-w616-RUST-truth` (c3d-standard-8,
+swapped, and the bound `B` is unchanged. **Every 0 per kind here too is of this sample** (8 lines per case, 40 per case and
+seed for `run/*`; section 1.2), not a property of the kind. Command: `... run.sh 1t`, job `20261223-090217-w616-RUST-truth` (c3d-standard-8,
 1,091 s). Its dump hashes to stage 1's value, and its rows for the rule against the rule's own line are those of the first
 table (2,052 failing; 214 wrong, 701 chord, 2 repeated, 714 / 567 mid-face, 5 no face, 195 / 76 short).
 
@@ -268,7 +271,7 @@ failing counts and first lines on the kinds it ran.
 | `reflect/face` | 5 / 2880 | e/0.2/origin, 43, leg 4 (the Python harness's mirror) | "no face to mirror on" |
 
 **Against `(o, d)`, 38 of the 43 fail.** Among the eleven listed in section 1.1 as zero on both references, three fail on
-the own line (above, the first three), and three against `(o, d)` only, by little more than the bound:
+the own line (above, the first three), and three against `(o, d)` only, as a chord over `B`:
 `start_boundary/face/in` 2 (first e/0.0/origin line 25, error 5.2e-15), `start_boundary/edge/in` 2 (f/0.0/offset line 52,
 2.5e-13), `start_boundary/face/out` 1 (f/0.05/offset line 24, 2.9e-13). Still 0 on both, on 60 or 150 lines per case and
 therefore still not shown failure-free: `start_boundary/apex/in`, `start_boundary/edge/out`, `touch_hull/edge/cross/exact`,
