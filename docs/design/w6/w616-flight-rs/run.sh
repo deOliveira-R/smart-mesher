@@ -1,6 +1,6 @@
 #!/bin/bash
 # W6-16 RUST: one stage of w616-flight-rs.md in the cloud (or locally), from the checkout root:
-#   bash docs/design/w6/w616-flight-rs/run.sh <1|1k|1t|2|3|3g|3o|4|5|6>
+#   bash docs/design/w6/w616-flight-rs/run.sh <1|1k|1t|1z|2|3|3g|3o|4|5|6>
 # Copies the prototype and its tests into the crates' test trees IN THAT CHECKOUT ONLY (nothing is committed).
 set -u
 STAGE=$1
@@ -46,6 +46,8 @@ case $STAGE in
     python3 "$D/kinds.py" --n-run "${W616_NRUN:-40}" --n-bound "${W616_NBOUND:-8}" >> "$OUT/summary.txt" 2> "$OUT/kinds.err" || { echo "kinds failed" >> "$OUT/summary.txt"; tail -20 "$OUT/kinds.err" >> "$OUT/summary.txt"; exit 1; } ;;
   1t) # Python only: the same lines against the harness's line AND the exact ray (o, d), the rule and today's model
     python3 "$D/truth.py" "$OUT/truth-first.txt" --n-run "${W616_NRUN:-40}" --n-bound "${W616_NBOUND:-8}" >> "$OUT/summary.txt" 2> "$OUT/truth.err" || { echo "truth failed" >> "$OUT/summary.txt"; tail -20 "$OUT/truth.err" >> "$OUT/summary.txt"; exit 1; } ;;
+  1z) # Python only: the kinds with no failure in stage 1's sample, with more lines per case
+    python3 "$D/zeros.py" "$OUT/zeros-first.txt" >> "$OUT/summary.txt" 2> "$OUT/zeros.err" || { echo "zeros failed" >> "$OUT/summary.txt"; tail -20 "$OUT/zeros.err" >> "$OUT/summary.txt"; exit 1; } ;;
   6) # rays that start far outside: Python judges them, then the compiled rule replays the Python's walks (s1.rs)
     put flight.rs sm-rt w616flight; put s1.rs sm-rt w616s1
     build sm-rt
