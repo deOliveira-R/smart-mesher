@@ -27,7 +27,7 @@ Nothing in `crates/` changed; no bound, tolerance or test changed.
 |---|---|---|
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
-| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost; ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
+| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost, ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell (section 3.2) |
 | 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
 | 5 | timing, c3-standard-8 | done: ratio to today 2.70 (generic), 3.97 (flat cells) |
 
@@ -236,9 +236,9 @@ dispatch (actions, regions, complement, instances, the `dyn` API) is in it.
 **A range, which is judgment and not a measurement.** Generic set: about **1.3 to 2.7** times today's tracker for the rule
 inside `sm-rt`; flat cells: **1.5 to 4** if flat cells run the rule too. The upper ends are what was measured. The lower
 ends assume that a tuned version computes about the edge orientations today's warped path already computes and adds little
-for the order of the crossings; nothing here tests that assumption. The condition of ruling F29 on running the rule in
-every cell of a mixed mesh is therefore not met by the prototype's numbers: at 4 times on flat cells it needs either a
-much better implementation or a flat-cell path.
+for the order of the crossings; nothing here tests that assumption. For ruling F29 item 3 (every cell of a mixed mesh runs
+the rule, conditional on this timing; no threshold is stated there): the number for a flat cell of such a mesh is 3.97
+times today's per ray with this prototype, and no measurement says what a tuned one would take.
 
 ## 6. Where the compiled rule differs from the document, and what had to be written
 
