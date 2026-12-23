@@ -1,6 +1,6 @@
 #!/bin/bash
 # W6-16 RUST: one stage of w616-flight-rs.md in the cloud (or locally), from the checkout root:
-#   bash docs/design/w6/w616-flight-rs/run.sh <1|1k|2|3|3g|3o|4|5>
+#   bash docs/design/w6/w616-flight-rs/run.sh <1|1k|2|3|3g|3o|4|5|6>
 # Copies the prototype and its tests into the crates' test trees IN THAT CHECKOUT ONLY (nothing is committed).
 set -u
 STAGE=$1
@@ -44,6 +44,11 @@ case $STAGE in
     W616_DUMP=/tmp/w616-dump.txt run s1 w616s1:: ;;
   1k) # Python only: how many of stage 1's lines fail against the reference, per kind
     python3 "$D/kinds.py" --n-run "${W616_NRUN:-40}" --n-bound "${W616_NBOUND:-8}" >> "$OUT/summary.txt" 2> "$OUT/kinds.err" || { echo "kinds failed" >> "$OUT/summary.txt"; tail -20 "$OUT/kinds.err" >> "$OUT/summary.txt"; exit 1; } ;;
+  6) # rays that start far outside: Python judges them, then the compiled rule replays the Python's walks (s1.rs)
+    put flight.rs sm-rt w616flight; put s1.rs sm-rt w616s1
+    build sm-rt
+    python3 "$D/far.py" /tmp/w616-far.txt >> "$OUT/summary.txt" 2> "$OUT/far.err" || { echo "far failed" >> "$OUT/summary.txt"; tail -20 "$OUT/far.err" >> "$OUT/summary.txt"; exit 1; }
+    W616_DUMP=/tmp/w616-far.txt run s1far w616s1:: ;;
   2)
     put flight.rs sm-rt w616flight; put glue.rs sm-rt w616glue; put s2.rs sm-rt w616s2
     cp "$D/alloc.rs" crates/sm-rt/tests/w616alloc.rs

@@ -45,8 +45,17 @@ def put(path, text):
     open(f"{ROOT}/crates/{path}", "w").write(text)
 
 
+# stage 4 only: a PRINT of the first line of each failing figure the harness counts but gives no example of (no judge changes)
+FIRSTS = """    for (fig, pred) in [("zero pairs", (|v: &Verdict| v.zero_pairs) as fn(&Verdict) -> bool), ("flicker", |v| v.flicker), ("ambiguous", |v| v.any() && v.in_surface), ("position off", |v| v.seq_pos)] {
+        for (i, (_, r)) in res.iter().enumerate().filter(|(_, (_, r))| r.as_ref().is_some_and(|x| pred(&x.0))).take(if fig == "position off" { 8 } else { 1 }) {
+            let (v, c) = (&r.as_ref().expect("filtered").0, &list[i].1);
+            println!("W616|s4|first|{fig}|{label}|{name}|{}|o {:?} d {:?}|start {}|longest zero run {}|position error {:.3e}|{}", c.kind, c.o, c.d, c.start, v.max_zero_run, v.pos_err, v.detail);
+        }
+    }
+"""
+
 if STAGE == "4":
-    put("sm-rt/tests/it/w615cut.rs", cut_rs())
+    put("sm-rt/tests/it/w615cut.rs", sub(cut_rs(), "    let mut by_kind: std::collections::BTreeMap<String, Tally>", FIRSTS + "    let mut by_kind: std::collections::BTreeMap<String, Tally>"))
     g = open(f"{W}/w615-cut/gfam.rs").read()
     g = g[g.index("/// An ordinary tetrahedral mesh (Kuhn split"):]
     k = open(f"{W}/w615-cut/slanted.rs").read()
