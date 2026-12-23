@@ -751,3 +751,42 @@ about what is correct, made by the user, and not because a mesh passes.
    every cell runs the flight rule, the flat ones too, so their results are no longer bit-identical to today's
    and they lose their fast exit. Meshes whose faces are all planar are not affected.
 4. **The cut is not built now.** Its harness stays as the test bed of the flight prototype.
+
+## F30 (orchestrator, 2026-12-23): records of W6-16; nothing decided here
+
+1. **PR #49 merged (main `71e9ce1a`).** Checks green except `tracker-grazing`, red on its own assertion (F27).
+   ABI and SMALL passed their reviews. BOUND, RUST, EDGE and LATT ran out of review rounds: their documents and
+   harnesses are merged because they change no crate file, and **no reviewer has accepted their last version**.
+   No tracker code and no contract changed.
+2. **F29 item 1a.** The three sets the ruling names show 0 failures of the flight-line rule (audit lines 0 of
+   1,728; gate model 0 of 32; full run 0 of 420,196). On the boundary kinds the wave added, 57,399 of 619,814
+   lines fail with no error (today's rule: 180,426). The rule is not ready to be built.
+3. **The line the rule walks.** The prototype walks `(o, fl(o + d))`. The final reviewer changed the Python
+   model to walk the true ray `(o, d)`: on 28,693 lines, 843 fail against 4,440, the largest chord error from
+   a start 3e6 away falls from 2.5e-3 to 4.5e-10, and no state field changes. It is not compiled. The script
+   and its outputs are saved in `w616-final/` (they existed only in a scratch folder).
+4. **Timing (F29 item 3; the user's decision, no threshold set).** Prototype over today's tracker on the mini
+   BEAVRS mesh, c3-standard-8, one thread: 2.25 through warped faces, 3.32 from random points, 3.55 in flat
+   cells (3.75 and 3.97 in two other jobs). The prototype has no precomputed face data and no flat-cell path.
+5. **Near-edge losses on flat tetrahedral meshes (F29 item 2).** Not the warp defect's cause. Two causes: the
+   start picks a cell the ray never crosses, and the exit skips a face that is the true exit. The flight rule
+   as ruled does not run on flat meshes. Ordinary rays are lost once cells are a few hundred `tol` across.
+6. **Lattice rays (F29 item 1e).** Today's tracker loses 99.7% of horizontal tracks lying in z = 40.52 traced
+   from a box face, 56% and 66% of plot rows at x = 0 in two height bands, and books up to 388 cm in a wrong
+   cell on rays that return no error. The straightened mesh loses none. Whether the rule cures them is not
+   tested. The review's sets behind sections 4.1 and 4.13 of `w616-lattice.md` are saved in
+   `w616-lattice-review/` (not yet ported into `lattice.rs`).
+7. **Old-client check (F29 item 1d), design only.** The 18 struct-taking entry points plus `smrt_open` and
+   `smrt_ctx_new` are exported as `<name>_abi2`; the header and the Fortran module map the documented names;
+   the 20 old symbols print a message and abort. Not approved; it lands with the tracker change, if any.
+8. **A range error in two harness files.** `SplitMix64::unit()` of `sm_testkit::surf3` is in [-1, 1).
+   `w615-cut/mini.rs` (seeded generic rays; copied into `w616-flight-rs/s5.rs`) and `w615-cut/slanted.rs`
+   (jitter of the Kuhn control) use it as if in [0, 1). Affected: the cut's "generic rays" set (7,040
+   intervals, 0 lost) and the time ratios 1.016 and 0.984 measured on it, the ratio 2.44 of W6-16 on the same
+   set, and the jitter amplitude of the control. That set is skewed (about half its picks fall on one face and
+   many directions are vertical), so those figures describe that sample only. Not affected, by reading the
+   code: the grazing sets, and the 2,000,000 ordinary rays of `beavrs_graze.rs` and of stage 3o, which rescale
+   the value. The files are not edited yet.
+9. **Open for the user:** the ten questions of `w616-report.md` section 9, and whether the near-edge and the
+   lattice losses get red gates in CI as the grazing losses did (their tests live under `docs/` today).
+

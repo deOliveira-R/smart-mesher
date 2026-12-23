@@ -39,7 +39,7 @@ What each last review asked for, and what the worker then did (not checked by a 
 - A rule was written for a start on a boundary face, an entry from outside and the restart after a reflection. It adds
   no state. With it the audit lines go from 1,340 and 1,295 lost to **0 of 1,728**, the model of the red gate's cases
   from 12 of 32 failing to **0 of 32**, and the existing full run stays at 0 of 420,196.
-- **F29 item 1a's end test is not met.** On 619,814 new boundary lines **57,399 fail** (today's rule: 180,426, of which
+- **The three sets F29 item 1a names (audit lines, the model of the gate's cases, the full run) show 0 failures; the wider set of boundary kinds this wave added shows the rule is not good enough (corrected by F30).** On 619,814 new boundary lines **57,399 fail** (today's rule: 180,426, of which
   120,944 lost). None ends in an error: the rule loses track length without saying so. 58 mirrored rays are dropped.
 - What fails: rays that touch or cross the hull exactly at a vertex, apex or edge point end there (23,495 lines, 8,819
   of them short, by up to 2.30 in a mesh 2 wide); rays that run in a face end or enter in the middle of it (32,596);
@@ -133,7 +133,7 @@ How to read the table:
 | Mini BEAVRS: ordinary rays (2,000,000) | - | not run | 0 | 0 | - |  |
 | Tet control (Kuhn, rule forced on): g family, jitter 0 / 0.1 (46,320 each) | - | not run | 484 / 512 lost; 838 / 120 sums off; 23,958 / 24,355 pairs | 0 / 0 lost; 0 / 0 sums off; **35,460 / 33,203 pairs** | - | a boundary position off by 0.463, unexplained |
 | Tet control: `rv` edge lines (42,000 each) | - | not run | 236 / 396 lost; 664 / 83 sums off; 13,739 / 17,564 pairs | **45 / 107 lost**; 0 / 0 sums off; 24,838 / 23,768 pairs | - | the rule's candidate cells are not the set `locate` accepts from |
-| State it needs | - | 64 bytes in `TrackState` and `SmrtState`: `flight_valid`, `flight_o`, `flight_dir`, `flight_t`, `entered_tri` | - | the same | - | the boundary rule adds none; `SmrtState` grows, so the C interface breaks; another line definition could change the fields |
+| State it needs | - | 64 bytes in `TrackState` and `SmrtState`: `flight_valid`, `flight_o`, `flight_dir`, `flight_t`, `entered_tri` | - | the same | - | the boundary rule adds none; `SmrtState` grows, so the C interface breaks; walking the true ray `(o, d)` needs no other field (F30) |
 | Time per ray, mini BEAVRS, rays from random points | - | - | 1 | **3.32** (3.46 in `20261223-042313-w616-RUSTrev-time`) | - | see below |
 | Time per ray, rays through a warped face | - | - | 1 | **2.25** | - | |
 | Time per ray, rays that stay in flat cells | - | - | 1 | **3.55** (3.75 in `20261223-042313-w616-RUSTrev-time`, 3.97 in `20261223-024934-w616-rust-s5`) | - | the number F29 item 3 asks for |
@@ -275,7 +275,7 @@ No recommendation is made here on whether to build the tracker change now.
    meet F29 item 1a (57,399 of 619,814 boundary lines fail, silently); on lines that lie in a face it fails more than
    today; and RUST and BOUND did not pass review.
 2. **Which line should the rule walk?** Today's prototype walks `(o, fl(o + d))`. Judged against the
-   true ray the failures rise from 2,052 to 11,586, and it hits ordinary rays at large coordinates. Keeping `(o, d)` was not tried. It may change the state
+   true ray the failures rise from 2,052 to 11,586, and it hits ordinary rays at large coordinates. Keeping `(o, d)` was tried by the final reviewer in the Python model only (28,693 lines, not compiled; `w616-final/`): 843 lines fail against 4,440, and no state field changes (F30). It was first thought to change the state
    fields, so it comes before any contract request.
 3. **Is the timing acceptable for F29 item 3** (every cell of a mixed mesh runs the rule)? Measured 3.55 to 3.97 times
    for flat cells with a prototype that has no fast path. The production cost is not known.

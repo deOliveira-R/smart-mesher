@@ -1,0 +1,812 @@
+  1/60 meshes
+  2/60 meshes
+  3/60 meshes
+  4/60 meshes
+  5/60 meshes
+  6/60 meshes
+  7/60 meshes
+  8/60 meshes
+  9/60 meshes
+  10/60 meshes
+  11/60 meshes
+  12/60 meshes
+  13/60 meshes
+  14/60 meshes
+  15/60 meshes
+  16/60 meshes
+  17/60 meshes
+  18/60 meshes
+  19/60 meshes
+  20/60 meshes
+  21/60 meshes
+  22/60 meshes
+  23/60 meshes
+  24/60 meshes
+  25/60 meshes
+  26/60 meshes
+  27/60 meshes
+  28/60 meshes
+  29/60 meshes
+  30/60 meshes
+  31/60 meshes
+  32/60 meshes
+  33/60 meshes
+  34/60 meshes
+  35/60 meshes
+  36/60 meshes
+  37/60 meshes
+  38/60 meshes
+  39/60 meshes
+  40/60 meshes
+  41/60 meshes
+  42/60 meshes
+  43/60 meshes
+  44/60 meshes
+  45/60 meshes
+  46/60 meshes
+  47/60 meshes
+  48/60 meshes
+  49/60 meshes
+  50/60 meshes
+  51/60 meshes
+  52/60 meshes
+  53/60 meshes
+  54/60 meshes
+  55/60 meshes
+  56/60 meshes
+  57/60 meshes
+  58/60 meshes
+  59/60 meshes
+  60/60 meshes
+W616|t|dump sha256 395991ca0a1169b7097d9262108a99bca3ee0c00b5dfa6fb7035c4e0c0ebee67|kinds whose judged + skipped differ from dumped: none
+W616|t| kind | faces | reference | walk | same line | dumped | judged | skipped | failing | lost | wrong cell | chord | repeated | ends / enters mid-face | no face | short: part / whole (most) | largest error |
+W616|t| bound/audit | warped | line | flight2x_forced | - | 6912 | 6894 | 18 | 1090 | 0 | 0 | 1090 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.07e-08 |
+W616|t| bound/audit | warped | line | today | - | 6912 | 6894 | 18 | 3634 | 2182 | 2 | 1449 | 576 | 0 / 0 | 0 | 0 / 0 (0) | 0.874 |
+W616|t| bound/audit | warped | ray | flight2x_forced | - | 6912 | 6894 | 18 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/audit | warped | ray | today | - | 6912 | 6894 | 18 | 3557 | 2182 | 2 | 1371 | 575 | 0 / 0 | 0 | 0 / 0 (0) | 0.874 |
+W616|t| bound/audit | planar | line | flight2x_forced | - | 1728 | 1728 | 0 | 335 | 0 | 0 | 335 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.95e-08 |
+W616|t| bound/audit | planar | line | today | - | 1728 | 1728 | 0 | 1056 | 0 | 584 | 472 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.34e-08 |
+W616|t| bound/audit | planar | ray | flight2x_forced | - | 1728 | 1728 | 0 | 83 | 0 | 0 | 83 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/audit | planar | ray | today | - | 1728 | 1728 | 0 | 1060 | 0 | 584 | 476 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.34e-08 |
+W616|t| bound/enter_outside/apex/aim | warped | line | flight2x_forced | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.33e-14 |
+W616|t| bound/enter_outside/apex/aim | warped | line | today | - | 144 | 144 | 0 | 4 | 3 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (1.068) | 7.31e-14 |
+W616|t| bound/enter_outside/apex/aim | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/apex/aim | warped | ray | today | - | 144 | 144 | 0 | 4 | 3 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (1.068) | 2.5e-14 |
+W616|t| bound/enter_outside/apex/aim | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.15e-13 |
+W616|t| bound/enter_outside/apex/aim | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.15e-13 |
+W616|t| bound/enter_outside/apex/aim | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/apex/aim | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.33e-14 |
+W616|t| bound/enter_outside/apex/graze | warped | line | flight2x_forced | - | 144 | 144 | 0 | 21 | 0 | 0 | 16 | 0 | 3 / 2 | 0 | 3 / 0 (2.152e-07) | 2.15e-07 |
+W616|t| bound/enter_outside/apex/graze | warped | line | today | - | 144 | 144 | 0 | 33 | 13 | 2 | 18 | 0 | 0 / 0 | 0 | 3 / 0 (2.152e-07) | 2.15e-07 |
+W616|t| bound/enter_outside/apex/graze | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 5 | 0 | 0 | 0 | 0 | 3 / 2 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/apex/graze | warped | ray | today | - | 144 | 144 | 0 | 19 | 13 | 2 | 4 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.82e-11 |
+W616|t| bound/enter_outside/apex/graze | planar | line | flight2x_forced | - | 36 | 36 | 0 | 5 | 0 | 0 | 4 | 0 | 1 / 0 | 0 | 1 / 0 (4.832e-09) | 4.83e-09 |
+W616|t| bound/enter_outside/apex/graze | planar | line | today | - | 36 | 36 | 0 | 4 | 0 | 0 | 4 | 0 | 0 / 0 | 0 | 1 / 0 (4.832e-09) | 4.83e-09 |
+W616|t| bound/enter_outside/apex/graze | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 1 | 0 | 0 | 0 | 0 | 1 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/enter_outside/apex/graze | planar | ray | today | - | 36 | 36 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-10 |
+W616|t| bound/enter_outside/edge/aim | warped | line | flight2x_forced | - | 144 | 144 | 0 | 17 | 0 | 0 | 17 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 2e-13 |
+W616|t| bound/enter_outside/edge/aim | warped | line | today | - | 144 | 144 | 0 | 30 | 16 | 0 | 14 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 2e-13 |
+W616|t| bound/enter_outside/edge/aim | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/edge/aim | warped | ray | today | - | 144 | 144 | 0 | 16 | 16 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.91e-14 |
+W616|t| bound/enter_outside/edge/aim | planar | line | flight2x_forced | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 2.1e-14 |
+W616|t| bound/enter_outside/edge/aim | planar | line | today | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 3.39e-14 |
+W616|t| bound/enter_outside/edge/aim | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/edge/aim | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.29e-14 |
+W616|t| bound/enter_outside/edge/graze | warped | line | flight2x_forced | - | 144 | 144 | 0 | 12 | 0 | 0 | 12 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 1.47e-12 |
+W616|t| bound/enter_outside/edge/graze | warped | line | today | - | 144 | 144 | 0 | 24 | 13 | 0 | 11 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 7.69e-12 |
+W616|t| bound/enter_outside/edge/graze | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/enter_outside/edge/graze | warped | ray | today | - | 144 | 144 | 0 | 14 | 13 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.17e-12 |
+W616|t| bound/enter_outside/edge/graze | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.05e-14 |
+W616|t| bound/enter_outside/edge/graze | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.04e-14 |
+W616|t| bound/enter_outside/edge/graze | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/enter_outside/edge/graze | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.53e-14 |
+W616|t| bound/enter_outside/face/aim | warped | line | flight2x_forced | - | 144 | 144 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.75e-14 |
+W616|t| bound/enter_outside/face/aim | warped | line | today | - | 144 | 144 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.36e-14 |
+W616|t| bound/enter_outside/face/aim | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/face/aim | warped | ray | today | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.28e-14 |
+W616|t| bound/enter_outside/face/aim | planar | line | flight2x_forced | - | 36 | 36 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-13 |
+W616|t| bound/enter_outside/face/aim | planar | line | today | - | 36 | 36 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-13 |
+W616|t| bound/enter_outside/face/aim | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/face/aim | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.28e-14 |
+W616|t| bound/enter_outside/face/graze | warped | line | flight2x_forced | - | 144 | 144 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.14e-13 |
+W616|t| bound/enter_outside/face/graze | warped | line | today | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-13 |
+W616|t| bound/enter_outside/face/graze | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/enter_outside/face/graze | warped | ray | today | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.82e-14 |
+W616|t| bound/enter_outside/face/graze | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.76e-14 |
+W616|t| bound/enter_outside/face/graze | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.54e-14 |
+W616|t| bound/enter_outside/face/graze | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/enter_outside/face/graze | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.42e-14 |
+W616|t| bound/enter_outside/vertex/aim | warped | line | flight2x_forced | - | 144 | 144 | 0 | 22 | 0 | 0 | 22 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 3.89e-14 |
+W616|t| bound/enter_outside/vertex/aim | warped | line | today | - | 144 | 144 | 0 | 35 | 25 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.09e-14 |
+W616|t| bound/enter_outside/vertex/aim | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/enter_outside/vertex/aim | warped | ray | today | - | 144 | 144 | 0 | 25 | 25 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.79e-14 |
+W616|t| bound/enter_outside/vertex/aim | planar | line | flight2x_forced | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.65e-14 |
+W616|t| bound/enter_outside/vertex/aim | planar | line | today | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.66e-14 |
+W616|t| bound/enter_outside/vertex/aim | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.78e-16 |
+W616|t| bound/enter_outside/vertex/aim | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.15e-14 |
+W616|t| bound/enter_outside/vertex/graze | warped | line | flight2x_forced | - | 144 | 144 | 0 | 10 | 0 | 0 | 10 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 4.5e-14 |
+W616|t| bound/enter_outside/vertex/graze | warped | line | today | - | 144 | 144 | 0 | 27 | 23 | 0 | 4 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.5e-14 |
+W616|t| bound/enter_outside/vertex/graze | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/enter_outside/vertex/graze | warped | ray | today | - | 144 | 144 | 0 | 23 | 23 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.65e-14 |
+W616|t| bound/enter_outside/vertex/graze | planar | line | flight2x_forced | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/enter_outside/vertex/graze | planar | line | today | - | 36 | 36 | 0 | 7 | 0 | 0 | 7 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/enter_outside/vertex/graze | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/enter_outside/vertex/graze | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/gate | warped | line | flight2x_forced | - | 96 | 96 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.33e-15 |
+W616|t| bound/gate | warped | line | today | - | 96 | 96 | 0 | 74 | 62 | 0 | 12 | 6 | 0 / 0 | 0 | 0 / 32 (1.697) | 1.11e-13 |
+W616|t| bound/gate | warped | ray | flight2x_forced | - | 96 | 96 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/gate | warped | ray | today | - | 96 | 96 | 0 | 74 | 62 | 0 | 12 | 6 | 0 / 0 | 0 | 0 / 32 (1.697) | 1.11e-13 |
+W616|t| bound/gate | planar | line | flight2x_forced | - | 24 | 24 | 0 | 10 | 0 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/gate | planar | line | today | - | 24 | 24 | 0 | 12 | 0 | 8 | 4 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.21e-14 |
+W616|t| bound/gate | planar | ray | flight2x_forced | - | 24 | 24 | 0 | 10 | 0 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/gate | planar | ray | today | - | 24 | 24 | 0 | 12 | 0 | 8 | 4 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.21e-14 |
+W616|t| bound/in_face/start | warped | line | flight2x_forced | - | 120 | 120 | 0 | 53 | 0 | 0 | 1 | 0 | 30 / 28 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | warped | line | today | - | 120 | 120 | 0 | 44 | 40 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | warped | ray | flight2x_forced | - | 120 | 120 | 0 | 53 | 0 | 0 | 1 | 0 | 30 / 28 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | warped | ray | today | - | 120 | 120 | 0 | 44 | 40 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | planar | line | flight2x_forced | - | 36 | 36 | 0 | 15 | 0 | 0 | 1 | 0 | 9 / 6 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | planar | line | today | - | 36 | 36 | 0 | 12 | 6 | 6 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 15 | 0 | 0 | 1 | 0 | 9 / 6 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/start | planar | ray | today | - | 36 | 36 | 0 | 12 | 6 | 6 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | warped | line | flight2x_forced | - | 120 | 120 | 0 | 95 | 0 | 0 | 5 | 0 | 60 / 45 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | warped | line | today | - | 120 | 120 | 0 | 64 | 20 | 44 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | warped | ray | flight2x_forced | - | 120 | 120 | 0 | 95 | 0 | 0 | 5 | 0 | 60 / 45 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | warped | ray | today | - | 120 | 120 | 0 | 64 | 20 | 44 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | planar | line | flight2x_forced | - | 36 | 36 | 0 | 25 | 0 | 0 | 7 | 0 | 10 / 11 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | planar | line | today | - | 36 | 36 | 0 | 15 | 15 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 25 | 0 | 0 | 7 | 0 | 10 / 11 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/in_face/through | planar | ray | today | - | 36 | 36 | 0 | 15 | 15 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/reflect/apex | warped | line | flight2x_forced | - | 144 | 144 | 0 | 4 | 0 | 0 | 4 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.29 |
+W616|t| bound/reflect/apex | warped | line | today | - | 144 | 144 | 0 | 15 | 11 | 1 | 3 | 0 | 0 / 0 | 0 | 0 / 1 (0.125) | 1.29 |
+W616|t| bound/reflect/apex | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.66e-16 |
+W616|t| bound/reflect/apex | warped | ray | today | - | 144 | 144 | 0 | 12 | 11 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (0.125) | 4.08e-14 |
+W616|t| bound/reflect/apex | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.91e-14 |
+W616|t| bound/reflect/apex | planar | line | today | - | 36 | 36 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.15e-14 |
+W616|t| bound/reflect/apex | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.5e-16 |
+W616|t| bound/reflect/apex | planar | ray | today | - | 36 | 36 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.53e-14 |
+W616|t| bound/reflect/edge | warped | line | flight2x_forced | - | 144 | 144 | 0 | 6 | 0 | 0 | 3 | 1 | 0 / 0 | 2 | 0 / 0 (0) | 2.69e-12 |
+W616|t| bound/reflect/edge | warped | line | today | - | 144 | 144 | 0 | 51 | 45 | 1 | 3 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 1.76e-12 |
+W616|t| bound/reflect/edge | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 3 | 0 | 0 | 0 | 1 | 0 / 0 | 2 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/reflect/edge | warped | ray | today | - | 144 | 144 | 0 | 50 | 46 | 1 | 1 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 9.3e-13 |
+W616|t| bound/reflect/edge | planar | line | flight2x_forced | - | 36 | 36 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.83e-13 |
+W616|t| bound/reflect/edge | planar | line | today | - | 36 | 36 | 0 | 3 | 2 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.61e-13 |
+W616|t| bound/reflect/edge | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.33e-16 |
+W616|t| bound/reflect/edge | planar | ray | today | - | 36 | 36 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.52e-14 |
+W616|t| bound/reflect/face | warped | line | flight2x_forced | - | 144 | 144 | 0 | 2 | 0 | 0 | 1 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 1.94e-13 |
+W616|t| bound/reflect/face | warped | line | today | - | 144 | 144 | 0 | 14 | 12 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.6515) | 5.31e-14 |
+W616|t| bound/reflect/face | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 1 | 0 | 0 | 0 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/reflect/face | warped | ray | today | - | 144 | 144 | 0 | 14 | 12 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.6515) | 3.4e-14 |
+W616|t| bound/reflect/face | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.98e-14 |
+W616|t| bound/reflect/face | planar | line | today | - | 36 | 36 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.17e-14 |
+W616|t| bound/reflect/face | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.61e-16 |
+W616|t| bound/reflect/face | planar | ray | today | - | 36 | 36 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.83e-14 |
+W616|t| bound/reflect/vertex | warped | line | flight2x_forced | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.53e-13 |
+W616|t| bound/reflect/vertex | warped | line | today | - | 144 | 144 | 0 | 95 | 93 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.54e-13 |
+W616|t| bound/reflect/vertex | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/reflect/vertex | warped | ray | today | - | 144 | 144 | 0 | 94 | 93 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.78e-14 |
+W616|t| bound/reflect/vertex | planar | line | flight2x_forced | - | 36 | 36 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-12 |
+W616|t| bound/reflect/vertex | planar | line | today | - | 36 | 36 | 0 | 3 | 1 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-12 |
+W616|t| bound/reflect/vertex | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/reflect/vertex | planar | ray | today | - | 36 | 36 | 0 | 2 | 1 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.53e-13 |
+W616|t| bound/start_boundary/apex/in | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.23e-14 |
+W616|t| bound/start_boundary/apex/in | warped | line | today | - | 144 | 144 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.84e-14 |
+W616|t| bound/start_boundary/apex/in | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.33e-16 |
+W616|t| bound/start_boundary/apex/in | warped | ray | today | - | 144 | 144 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.14e-14 |
+W616|t| bound/start_boundary/apex/in | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.32e-14 |
+W616|t| bound/start_boundary/apex/in | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.62e-13 |
+W616|t| bound/start_boundary/apex/in | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/apex/in | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.9e-14 |
+W616|t| bound/start_boundary/apex/out | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | warped | line | today | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | warped | ray | today | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/out | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/tan | warped | line | flight2x_forced | - | 144 | 144 | 0 | 66 | 0 | 9 | 0 | 0 | 37 / 23 | 0 | 1 / 5 (1.338) | 8.55e-15 |
+W616|t| bound/start_boundary/apex/tan | warped | line | today | - | 144 | 144 | 0 | 43 | 34 | 9 | 0 | 0 | 0 / 0 | 0 | 0 / 7 (1.338) | 9.92e-14 |
+W616|t| bound/start_boundary/apex/tan | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 61 | 0 | 4 | 0 | 0 | 37 / 23 | 0 | 0 / 4 (1.338) | 2.22e-16 |
+W616|t| bound/start_boundary/apex/tan | warped | ray | today | - | 144 | 144 | 0 | 43 | 34 | 9 | 0 | 0 | 0 / 0 | 0 | 0 / 7 (1.338) | 1.02e-13 |
+W616|t| bound/start_boundary/apex/tan | planar | line | flight2x_forced | - | 36 | 36 | 0 | 25 | 0 | 0 | 0 | 0 | 17 / 9 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/tan | planar | line | today | - | 36 | 36 | 0 | 9 | 9 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/tan | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 25 | 0 | 0 | 0 | 0 | 17 / 9 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/tan | planar | ray | today | - | 36 | 36 | 0 | 9 | 9 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/apex/tantilt | warped | line | flight2x_forced | - | 144 | 144 | 0 | 3 | 0 | 2 | 1 | 0 | 0 / 0 | 0 | 0 / 2 (0.6559) | 3.02e-14 |
+W616|t| bound/start_boundary/apex/tantilt | warped | line | today | - | 144 | 144 | 0 | 14 | 2 | 11 | 1 | 0 | 0 / 0 | 0 | 0 / 11 (1.138) | 4.53e-14 |
+W616|t| bound/start_boundary/apex/tantilt | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 2 | 0 | 2 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.6559) | 4.44e-16 |
+W616|t| bound/start_boundary/apex/tantilt | warped | ray | today | - | 144 | 144 | 0 | 13 | 2 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 11 (1.138) | 1.51e-14 |
+W616|t| bound/start_boundary/apex/tantilt | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.22e-15 |
+W616|t| bound/start_boundary/apex/tantilt | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.03e-14 |
+W616|t| bound/start_boundary/apex/tantilt | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/apex/tantilt | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.3e-14 |
+W616|t| bound/start_boundary/edge/in | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.48e-14 |
+W616|t| bound/start_boundary/edge/in | warped | line | today | - | 144 | 144 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.46e-14 |
+W616|t| bound/start_boundary/edge/in | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/edge/in | warped | ray | today | - | 144 | 144 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.88e-14 |
+W616|t| bound/start_boundary/edge/in | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.91e-14 |
+W616|t| bound/start_boundary/edge/in | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.01e-14 |
+W616|t| bound/start_boundary/edge/in | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/edge/in | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.1e-14 |
+W616|t| bound/start_boundary/edge/out | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | warped | line | today | - | 144 | 144 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | warped | ray | today | - | 144 | 144 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/out | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/tan | warped | line | flight2x_forced | - | 144 | 144 | 0 | 43 | 0 | 2 | 2 | 0 | 20 / 28 | 0 | 1 / 0 (0.2657) | 2.31e-14 |
+W616|t| bound/start_boundary/edge/tan | warped | line | today | - | 144 | 144 | 0 | 91 | 85 | 6 | 0 | 0 | 0 / 0 | 0 | 1 / 5 (1.595) | 1.4e-13 |
+W616|t| bound/start_boundary/edge/tan | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 40 | 0 | 0 | 1 | 0 | 20 / 28 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/edge/tan | warped | ray | today | - | 144 | 144 | 0 | 91 | 85 | 6 | 0 | 0 | 0 / 0 | 0 | 0 / 5 (1.595) | 1.4e-13 |
+W616|t| bound/start_boundary/edge/tan | planar | line | flight2x_forced | - | 36 | 36 | 0 | 15 | 0 | 0 | 2 | 0 | 10 / 7 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/tan | planar | line | today | - | 36 | 36 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/tan | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 15 | 0 | 0 | 2 | 0 | 10 / 7 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/tan | planar | ray | today | - | 36 | 36 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/edge/tantilt | warped | line | flight2x_forced | - | 144 | 144 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.02e-14 |
+W616|t| bound/start_boundary/edge/tantilt | warped | line | today | - | 144 | 144 | 0 | 62 | 58 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.9628) | 1.41e-13 |
+W616|t| bound/start_boundary/edge/tantilt | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/edge/tantilt | warped | ray | today | - | 144 | 144 | 0 | 62 | 58 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.9628) | 1.38e-13 |
+W616|t| bound/start_boundary/edge/tantilt | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.55e-15 |
+W616|t| bound/start_boundary/edge/tantilt | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.33e-15 |
+W616|t| bound/start_boundary/edge/tantilt | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/edge/tantilt | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.66e-16 |
+W616|t| bound/start_boundary/face/in | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.51e-14 |
+W616|t| bound/start_boundary/face/in | warped | line | today | - | 144 | 144 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.24e-14 |
+W616|t| bound/start_boundary/face/in | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/face/in | warped | ray | today | - | 144 | 144 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-14 |
+W616|t| bound/start_boundary/face/in | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.96e-14 |
+W616|t| bound/start_boundary/face/in | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.31e-14 |
+W616|t| bound/start_boundary/face/in | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/face/in | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.56e-14 |
+W616|t| bound/start_boundary/face/out | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | warped | line | today | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | warped | ray | today | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/out | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/tan | warped | line | flight2x_forced | - | 144 | 144 | 0 | 53 | 0 | 1 | 2 | 0 | 31 / 23 | 0 | 1 / 1 (0.4146) | 0.0707 |
+W616|t| bound/start_boundary/face/tan | warped | line | today | - | 144 | 144 | 0 | 79 | 68 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 11 (1.028) | 0.0707 |
+W616|t| bound/start_boundary/face/tan | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 50 | 0 | 0 | 0 | 0 | 31 / 23 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/face/tan | warped | ray | today | - | 144 | 144 | 0 | 79 | 68 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 10 (1.028) | 0.0652 |
+W616|t| bound/start_boundary/face/tan | planar | line | flight2x_forced | - | 36 | 36 | 0 | 17 | 0 | 0 | 0 | 0 | 11 / 8 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/tan | planar | line | today | - | 36 | 36 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/tan | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 17 | 0 | 0 | 0 | 0 | 11 / 8 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/tan | planar | ray | today | - | 36 | 36 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/face/tantilt | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.79e-14 |
+W616|t| bound/start_boundary/face/tantilt | warped | line | today | - | 144 | 144 | 0 | 13 | 0 | 9 | 4 | 0 | 0 / 0 | 0 | 0 / 7 (1.622) | 4.52e-08 |
+W616|t| bound/start_boundary/face/tantilt | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/start_boundary/face/tantilt | warped | ray | today | - | 144 | 144 | 0 | 13 | 0 | 9 | 4 | 0 | 0 / 0 | 0 | 0 / 7 (1.622) | 4.52e-08 |
+W616|t| bound/start_boundary/face/tantilt | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.05e-14 |
+W616|t| bound/start_boundary/face/tantilt | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.98e-14 |
+W616|t| bound/start_boundary/face/tantilt | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/start_boundary/face/tantilt | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.22e-14 |
+W616|t| bound/start_boundary/vertex/in | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.3e-14 |
+W616|t| bound/start_boundary/vertex/in | warped | line | today | - | 144 | 144 | 0 | 94 | 94 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.33e-14 |
+W616|t| bound/start_boundary/vertex/in | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/vertex/in | warped | ray | today | - | 144 | 144 | 0 | 94 | 94 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.33e-14 |
+W616|t| bound/start_boundary/vertex/in | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.31e-14 |
+W616|t| bound/start_boundary/vertex/in | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.78e-14 |
+W616|t| bound/start_boundary/vertex/in | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/start_boundary/vertex/in | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.66e-15 |
+W616|t| bound/start_boundary/vertex/out | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | warped | line | today | - | 144 | 144 | 0 | 101 | 101 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | warped | ray | today | - | 144 | 144 | 0 | 101 | 101 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/out | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/tan | warped | line | flight2x_forced | - | 144 | 144 | 0 | 42 | 0 | 3 | 2 | 0 | 21 / 20 | 0 | 0 / 2 (0.692) | 1.35e-13 |
+W616|t| bound/start_boundary/vertex/tan | warped | line | today | - | 144 | 144 | 0 | 100 | 98 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 5 (1.553) | 1.35e-13 |
+W616|t| bound/start_boundary/vertex/tan | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 40 | 0 | 2 | 1 | 0 | 21 / 20 | 0 | 0 / 2 (0.6926) | 1.39e-16 |
+W616|t| bound/start_boundary/vertex/tan | warped | ray | today | - | 144 | 144 | 0 | 99 | 98 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 5 (1.553) | 7.33e-15 |
+W616|t| bound/start_boundary/vertex/tan | planar | line | flight2x_forced | - | 36 | 36 | 0 | 11 | 0 | 0 | 2 | 0 | 4 / 8 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/tan | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/tan | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 11 | 0 | 0 | 2 | 0 | 4 / 8 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/tan | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/start_boundary/vertex/tantilt | warped | line | flight2x_forced | - | 144 | 144 | 0 | 2 | 0 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.2872) | 3.57e-13 |
+W616|t| bound/start_boundary/vertex/tantilt | warped | line | today | - | 144 | 144 | 0 | 103 | 103 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 3 (0.6987) | 3.58e-13 |
+W616|t| bound/start_boundary/vertex/tantilt | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 1 | 0 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (0.2872) | 4.44e-16 |
+W616|t| bound/start_boundary/vertex/tantilt | warped | ray | today | - | 144 | 144 | 0 | 103 | 103 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 3 (0.6987) | 9.45e-14 |
+W616|t| bound/start_boundary/vertex/tantilt | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.11e-15 |
+W616|t| bound/start_boundary/vertex/tantilt | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.02e-14 |
+W616|t| bound/start_boundary/vertex/tantilt | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|t| bound/start_boundary/vertex/tantilt | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.22e-15 |
+W616|t| bound/touch_hull/apex/cross/exact | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.33e-16 |
+W616|t| bound/touch_hull/apex/cross/exact | warped | line | today | - | 144 | 144 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.34e-14 |
+W616|t| bound/touch_hull/apex/cross/exact | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.33e-16 |
+W616|t| bound/touch_hull/apex/cross/exact | warped | ray | today | - | 144 | 144 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.34e-14 |
+W616|t| bound/touch_hull/apex/cross/exact | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/apex/cross/exact | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.11e-15 |
+W616|t| bound/touch_hull/apex/cross/exact | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/apex/cross/exact | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.11e-15 |
+W616|t| bound/touch_hull/apex/cross/near | warped | line | flight2x_forced | - | 144 | 144 | 0 | 53 | 0 | 0 | 53 | 0 | 0 / 0 | 0 | 7 / 0 (1.837e-08) | 1.84e-08 |
+W616|t| bound/touch_hull/apex/cross/near | warped | line | today | - | 144 | 144 | 0 | 54 | 1 | 0 | 53 | 0 | 0 / 0 | 0 | 7 / 0 (1.837e-08) | 1.84e-08 |
+W616|t| bound/touch_hull/apex/cross/near | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/apex/cross/near | warped | ray | today | - | 144 | 144 | 0 | 3 | 1 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.04e-12 |
+W616|t| bound/touch_hull/apex/cross/near | planar | line | flight2x_forced | - | 36 | 36 | 0 | 15 | 0 | 0 | 15 | 0 | 0 / 0 | 0 | 2 / 0 (2.153e-08) | 2.33e-08 |
+W616|t| bound/touch_hull/apex/cross/near | planar | line | today | - | 36 | 36 | 0 | 15 | 0 | 0 | 15 | 0 | 0 / 0 | 0 | 2 / 0 (2.153e-08) | 2.33e-08 |
+W616|t| bound/touch_hull/apex/cross/near | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/apex/cross/near | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.24e-14 |
+W616|t| bound/touch_hull/apex/enter/exact | warped | line | flight2x_forced | - | 24 | 24 | 0 | 11 | 0 | 10 | 1 | 0 | 0 / 0 | 0 | 11 / 0 (1.641) | 0.338 |
+W616|t| bound/touch_hull/apex/enter/exact | warped | line | today | - | 24 | 24 | 0 | 16 | 0 | 13 | 3 | 0 | 0 / 0 | 0 | 16 / 0 (1.197) | 0.383 |
+W616|t| bound/touch_hull/apex/enter/exact | warped | ray | flight2x_forced | - | 24 | 24 | 0 | 11 | 0 | 10 | 1 | 0 | 0 / 0 | 0 | 11 / 0 (1.641) | 0.338 |
+W616|t| bound/touch_hull/apex/enter/exact | warped | ray | today | - | 24 | 24 | 0 | 16 | 0 | 13 | 3 | 0 | 0 / 0 | 0 | 16 / 0 (1.197) | 0.383 |
+W616|t| bound/touch_hull/apex/enter/near | warped | line | flight2x_forced | - | 24 | 24 | 0 | 15 | 0 | 12 | 3 | 0 | 0 / 0 | 0 | 6 / 0 (1.245) | 0.386 |
+W616|t| bound/touch_hull/apex/enter/near | warped | line | today | - | 24 | 24 | 0 | 14 | 0 | 11 | 3 | 0 | 0 / 0 | 0 | 4 / 0 (1.245) | 5.44e-13 |
+W616|t| bound/touch_hull/apex/enter/near | warped | ray | flight2x_forced | - | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/apex/enter/near | warped | ray | today | - | 24 | 24 | 0 | 14 | 0 | 9 | 5 | 0 | 0 / 0 | 0 | 4 / 0 (1.523) | 0.386 |
+W616|t| bound/touch_hull/apex/graze/exact | warped | line | flight2x_forced | - | 48 | 48 | 0 | 42 | 0 | 11 | 31 | 0 | 0 / 0 | 0 | 0 / 11 (1.486) | 2.78e-16 |
+W616|t| bound/touch_hull/apex/graze/exact | warped | line | today | - | 48 | 48 | 0 | 42 | 11 | 9 | 22 | 0 | 0 / 0 | 0 | 0 / 9 (1.486) | 1.5e-15 |
+W616|t| bound/touch_hull/apex/graze/exact | warped | ray | flight2x_forced | - | 48 | 48 | 0 | 42 | 0 | 11 | 31 | 0 | 0 / 0 | 0 | 0 / 11 (1.486) | 2.78e-16 |
+W616|t| bound/touch_hull/apex/graze/exact | warped | ray | today | - | 48 | 48 | 0 | 42 | 11 | 9 | 22 | 0 | 0 / 0 | 0 | 0 / 9 (1.486) | 1.5e-15 |
+W616|t| bound/touch_hull/apex/graze/near | warped | line | flight2x_forced | - | 48 | 48 | 0 | 11 | 0 | 5 | 6 | 0 | 0 / 0 | 0 | 0 / 1 (1.059) | 0 |
+W616|t| bound/touch_hull/apex/graze/near | warped | line | today | - | 48 | 48 | 0 | 23 | 13 | 4 | 6 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/apex/graze/near | warped | ray | flight2x_forced | - | 48 | 48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.08e-16 |
+W616|t| bound/touch_hull/apex/graze/near | warped | ray | today | - | 48 | 48 | 0 | 13 | 13 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.14e-14 |
+W616|t| bound/touch_hull/apex/inside/exact | warped | line | flight2x_forced | - | 48 | 48 | 0 | 18 | 0 | 10 | 8 | 0 | 0 / 0 | 0 | 18 / 0 (1.637) | 1.31 |
+W616|t| bound/touch_hull/apex/inside/exact | warped | line | today | - | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 15 / 0 (1.637) | 1.31 |
+W616|t| bound/touch_hull/apex/inside/exact | warped | ray | flight2x_forced | - | 48 | 48 | 0 | 18 | 0 | 10 | 8 | 0 | 0 / 0 | 0 | 18 / 0 (1.637) | 1.31 |
+W616|t| bound/touch_hull/apex/inside/exact | warped | ray | today | - | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 15 / 0 (1.637) | 1.31 |
+W616|t| bound/touch_hull/apex/inside/near | warped | line | flight2x_forced | - | 48 | 48 | 0 | 17 | 0 | 6 | 11 | 0 | 0 / 0 | 0 | 9 / 0 (1.224) | 1.22 |
+W616|t| bound/touch_hull/apex/inside/near | warped | line | today | - | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 7 / 0 (1.224) | 1.22 |
+W616|t| bound/touch_hull/apex/inside/near | warped | ray | flight2x_forced | - | 48 | 48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|t| bound/touch_hull/apex/inside/near | warped | ray | today | - | 48 | 48 | 0 | 11 | 0 | 4 | 7 | 0 | 0 / 0 | 0 | 2 / 0 (1.183) | 0.459 |
+W616|t| bound/touch_hull/edge/cross/exact | warped | line | flight2x_forced | - | 143 | 143 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/exact | warped | line | today | - | 143 | 143 | 0 | 8 | 5 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-11 |
+W616|t| bound/touch_hull/edge/cross/exact | warped | ray | flight2x_forced | - | 143 | 143 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/exact | warped | ray | today | - | 143 | 143 | 0 | 8 | 5 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-11 |
+W616|t| bound/touch_hull/edge/cross/exact | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/exact | planar | line | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.19e-14 |
+W616|t| bound/touch_hull/edge/cross/exact | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/exact | planar | ray | today | - | 36 | 36 | 0 | 1 | 1 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.19e-14 |
+W616|t| bound/touch_hull/edge/cross/near | warped | line | flight2x_forced | - | 144 | 141 | 3 | 51 | 0 | 1 | 50 | 0 | 0 / 0 | 0 | 4 / 0 (5.361e-09) | 6.36e-07 |
+W616|t| bound/touch_hull/edge/cross/near | warped | line | today | - | 144 | 141 | 3 | 60 | 9 | 1 | 50 | 0 | 0 / 0 | 0 | 4 / 0 (5.361e-09) | 6.36e-07 |
+W616|t| bound/touch_hull/edge/cross/near | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/near | warped | ray | today | - | 144 | 144 | 0 | 20 | 10 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.68e-10 |
+W616|t| bound/touch_hull/edge/cross/near | planar | line | flight2x_forced | - | 36 | 36 | 0 | 17 | 0 | 1 | 16 | 0 | 0 / 0 | 0 | 1 / 0 (1.335e-08) | 8.35e-09 |
+W616|t| bound/touch_hull/edge/cross/near | planar | line | today | - | 36 | 36 | 0 | 17 | 0 | 1 | 16 | 0 | 0 / 0 | 0 | 1 / 0 (1.335e-08) | 8.35e-09 |
+W616|t| bound/touch_hull/edge/cross/near | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/edge/cross/near | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.52e-14 |
+W616|t| bound/touch_hull/edge/enter/exact | warped | line | flight2x_forced | - | 27 | 27 | 0 | 9 | 0 | 4 | 5 | 0 | 0 / 0 | 0 | 9 / 0 (1.509) | 1.39 |
+W616|t| bound/touch_hull/edge/enter/exact | warped | line | today | - | 27 | 27 | 0 | 12 | 0 | 3 | 9 | 0 | 0 / 0 | 0 | 10 / 0 (1.729) | 0.997 |
+W616|t| bound/touch_hull/edge/enter/exact | warped | ray | flight2x_forced | - | 27 | 27 | 0 | 9 | 0 | 4 | 5 | 0 | 0 / 0 | 0 | 9 / 0 (1.509) | 1.39 |
+W616|t| bound/touch_hull/edge/enter/exact | warped | ray | today | - | 27 | 27 | 0 | 12 | 0 | 3 | 9 | 0 | 0 / 0 | 0 | 10 / 0 (1.729) | 0.997 |
+W616|t| bound/touch_hull/edge/enter/near | warped | line | flight2x_forced | - | 21 | 21 | 0 | 14 | 0 | 5 | 9 | 0 | 0 / 0 | 0 | 5 / 0 (0.719) | 0.337 |
+W616|t| bound/touch_hull/edge/enter/near | warped | line | today | - | 21 | 21 | 0 | 16 | 0 | 4 | 12 | 0 | 0 / 0 | 0 | 5 / 0 (1.712) | 1.5 |
+W616|t| bound/touch_hull/edge/enter/near | warped | ray | flight2x_forced | - | 21 | 21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/edge/enter/near | warped | ray | today | - | 21 | 21 | 0 | 17 | 0 | 5 | 12 | 0 | 0 / 0 | 0 | 5 / 0 (1.712) | 1.5 |
+W616|t| bound/touch_hull/edge/graze/exact | warped | line | flight2x_forced | - | 141 | 141 | 0 | 82 | 0 | 9 | 73 | 0 | 0 / 0 | 0 | 0 / 9 (1.297) | 2.22e-16 |
+W616|t| bound/touch_hull/edge/graze/exact | warped | line | today | - | 141 | 141 | 0 | 82 | 2 | 7 | 73 | 0 | 0 / 0 | 0 | 0 / 7 (1.297) | 0.236 |
+W616|t| bound/touch_hull/edge/graze/exact | warped | ray | flight2x_forced | - | 141 | 141 | 0 | 82 | 0 | 9 | 73 | 0 | 0 / 0 | 0 | 0 / 9 (1.297) | 2.22e-16 |
+W616|t| bound/touch_hull/edge/graze/exact | warped | ray | today | - | 141 | 141 | 0 | 82 | 2 | 7 | 73 | 0 | 0 / 0 | 0 | 0 / 7 (1.297) | 0.236 |
+W616|t| bound/touch_hull/edge/graze/exact | planar | line | flight2x_forced | - | 36 | 36 | 0 | 24 | 0 | 0 | 24 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/graze/exact | planar | line | today | - | 36 | 36 | 0 | 24 | 0 | 0 | 24 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/graze/exact | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 24 | 0 | 0 | 24 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/graze/exact | planar | ray | today | - | 36 | 36 | 0 | 24 | 0 | 0 | 24 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/graze/near | warped | line | flight2x_forced | - | 140 | 133 | 7 | 33 | 0 | 7 | 26 | 1 | 0 / 0 | 0 | 0 / 7 (0.6474) | 4.33e-14 |
+W616|t| bound/touch_hull/edge/graze/near | warped | line | today | - | 140 | 133 | 7 | 48 | 27 | 5 | 16 | 0 | 0 / 0 | 0 | 0 / 5 (8.877e-09) | 4.31e-14 |
+W616|t| bound/touch_hull/edge/graze/near | warped | ray | flight2x_forced | - | 140 | 140 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/edge/graze/near | warped | ray | today | - | 140 | 140 | 0 | 27 | 27 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.56e-15 |
+W616|t| bound/touch_hull/edge/graze/near | planar | line | flight2x_forced | - | 34 | 33 | 1 | 9 | 0 | 2 | 7 | 0 | 0 / 0 | 0 | 0 / 2 (1.052e-08) | 0 |
+W616|t| bound/touch_hull/edge/graze/near | planar | line | today | - | 34 | 33 | 1 | 9 | 0 | 2 | 7 | 0 | 0 / 0 | 0 | 0 / 2 (1.052e-08) | 0 |
+W616|t| bound/touch_hull/edge/graze/near | planar | ray | flight2x_forced | - | 34 | 34 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/graze/near | planar | ray | today | - | 34 | 34 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/edge/inside/exact | warped | line | flight2x_forced | - | 25 | 25 | 0 | 14 | 0 | 6 | 8 | 0 | 0 / 0 | 0 | 14 / 0 (0.9238) | 0.87 |
+W616|t| bound/touch_hull/edge/inside/exact | warped | line | today | - | 25 | 25 | 0 | 13 | 0 | 5 | 8 | 0 | 0 / 0 | 0 | 13 / 0 (0.9238) | 0.87 |
+W616|t| bound/touch_hull/edge/inside/exact | warped | ray | flight2x_forced | - | 25 | 25 | 0 | 14 | 0 | 6 | 8 | 0 | 0 / 0 | 0 | 14 / 0 (0.9238) | 0.87 |
+W616|t| bound/touch_hull/edge/inside/exact | warped | ray | today | - | 25 | 25 | 0 | 13 | 0 | 5 | 8 | 0 | 0 / 0 | 0 | 13 / 0 (0.9238) | 0.87 |
+W616|t| bound/touch_hull/edge/inside/near | warped | line | flight2x_forced | - | 26 | 26 | 0 | 18 | 0 | 7 | 11 | 0 | 0 / 0 | 0 | 8 / 0 (1.164) | 1.16 |
+W616|t| bound/touch_hull/edge/inside/near | warped | line | today | - | 26 | 26 | 0 | 18 | 0 | 5 | 13 | 0 | 0 / 0 | 0 | 10 / 0 (1.164) | 1.16 |
+W616|t| bound/touch_hull/edge/inside/near | warped | ray | flight2x_forced | - | 26 | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|t| bound/touch_hull/edge/inside/near | warped | ray | today | - | 26 | 26 | 0 | 12 | 0 | 4 | 8 | 0 | 0 / 0 | 0 | 5 / 0 (0.4793) | 0.389 |
+W616|t| bound/touch_hull/vertex/cross/exact | warped | line | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/touch_hull/vertex/cross/exact | warped | line | today | - | 144 | 144 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-14 |
+W616|t| bound/touch_hull/vertex/cross/exact | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/touch_hull/vertex/cross/exact | warped | ray | today | - | 144 | 144 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-14 |
+W616|t| bound/touch_hull/vertex/cross/exact | planar | line | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/vertex/cross/exact | planar | line | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/touch_hull/vertex/cross/exact | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/vertex/cross/exact | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/touch_hull/vertex/cross/near | warped | line | flight2x_forced | - | 144 | 144 | 0 | 36 | 0 | 4 | 32 | 0 | 0 / 0 | 0 | 2 / 2 (1.117) | 1.2e-08 |
+W616|t| bound/touch_hull/vertex/cross/near | warped | line | today | - | 144 | 144 | 0 | 52 | 24 | 1 | 27 | 0 | 0 / 0 | 0 | 1 / 0 (1.691e-08) | 8.49e-09 |
+W616|t| bound/touch_hull/vertex/cross/near | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| bound/touch_hull/vertex/cross/near | warped | ray | today | - | 144 | 144 | 0 | 31 | 24 | 1 | 6 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.65e-12 |
+W616|t| bound/touch_hull/vertex/cross/near | planar | line | flight2x_forced | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.58e-09 |
+W616|t| bound/touch_hull/vertex/cross/near | planar | line | today | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.58e-09 |
+W616|t| bound/touch_hull/vertex/cross/near | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/vertex/cross/near | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5e-15 |
+W616|t| bound/touch_hull/vertex/enter/exact | warped | line | flight2x_forced | - | 23 | 23 | 0 | 16 | 0 | 16 | 0 | 0 | 0 / 0 | 0 | 16 / 0 (1.518) | 2.22e-16 |
+W616|t| bound/touch_hull/vertex/enter/exact | warped | line | today | - | 23 | 23 | 0 | 13 | 3 | 10 | 0 | 0 | 0 / 0 | 0 | 10 / 0 (1.331) | 4.27e-14 |
+W616|t| bound/touch_hull/vertex/enter/exact | warped | ray | flight2x_forced | - | 23 | 23 | 0 | 16 | 0 | 16 | 0 | 0 | 0 / 0 | 0 | 16 / 0 (1.518) | 2.22e-16 |
+W616|t| bound/touch_hull/vertex/enter/exact | warped | ray | today | - | 23 | 23 | 0 | 13 | 3 | 10 | 0 | 0 | 0 / 0 | 0 | 10 / 0 (1.331) | 4.27e-14 |
+W616|t| bound/touch_hull/vertex/enter/near | warped | line | flight2x_forced | - | 24 | 24 | 0 | 17 | 0 | 12 | 5 | 0 | 0 / 0 | 0 | 5 / 0 (1.605) | 5.66e-11 |
+W616|t| bound/touch_hull/vertex/enter/near | warped | line | today | - | 24 | 24 | 0 | 14 | 6 | 7 | 1 | 0 | 0 / 0 | 0 | 3 / 0 (1.605) | 8.41e-11 |
+W616|t| bound/touch_hull/vertex/enter/near | warped | ray | flight2x_forced | - | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/vertex/enter/near | warped | ray | today | - | 24 | 24 | 0 | 17 | 6 | 7 | 4 | 0 | 0 / 0 | 0 | 3 / 0 (1.026) | 1.04e-10 |
+W616|t| bound/touch_hull/vertex/graze/exact | warped | line | flight2x_forced | - | 144 | 144 | 0 | 48 | 0 | 0 | 48 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/vertex/graze/exact | warped | line | today | - | 144 | 144 | 0 | 48 | 0 | 0 | 48 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.17e-14 |
+W616|t| bound/touch_hull/vertex/graze/exact | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 48 | 0 | 0 | 48 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| bound/touch_hull/vertex/graze/exact | warped | ray | today | - | 144 | 144 | 0 | 48 | 0 | 0 | 48 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.17e-14 |
+W616|t| bound/touch_hull/vertex/graze/exact | planar | line | flight2x_forced | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/exact | planar | line | today | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/exact | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/exact | planar | ray | today | - | 36 | 36 | 0 | 11 | 0 | 0 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/near | warped | line | flight2x_forced | - | 144 | 142 | 2 | 37 | 0 | 7 | 30 | 8 | 0 / 0 | 0 | 0 / 5 (1.331) | 8.39e-14 |
+W616|t| bound/touch_hull/vertex/graze/near | warped | line | today | - | 144 | 142 | 2 | 51 | 36 | 6 | 9 | 2 | 0 / 0 | 0 | 0 / 4 (1.331) | 8.44e-14 |
+W616|t| bound/touch_hull/vertex/graze/near | warped | ray | flight2x_forced | - | 144 | 144 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| bound/touch_hull/vertex/graze/near | warped | ray | today | - | 144 | 144 | 0 | 36 | 36 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.55e-16 |
+W616|t| bound/touch_hull/vertex/graze/near | planar | line | flight2x_forced | - | 36 | 36 | 0 | 5 | 0 | 0 | 5 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/near | planar | line | today | - | 36 | 36 | 0 | 5 | 0 | 0 | 5 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/near | planar | ray | flight2x_forced | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/graze/near | planar | ray | today | - | 36 | 36 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|t| bound/touch_hull/vertex/inside/exact | warped | line | flight2x_forced | - | 24 | 24 | 0 | 15 | 0 | 15 | 0 | 0 | 0 / 0 | 0 | 15 / 0 (1.821) | 1.11e-16 |
+W616|t| bound/touch_hull/vertex/inside/exact | warped | line | today | - | 24 | 24 | 0 | 14 | 1 | 13 | 0 | 0 | 0 / 0 | 0 | 13 / 0 (1.821) | 1.66e-14 |
+W616|t| bound/touch_hull/vertex/inside/exact | warped | ray | flight2x_forced | - | 24 | 24 | 0 | 15 | 0 | 15 | 0 | 0 | 0 / 0 | 0 | 15 / 0 (1.821) | 1.11e-16 |
+W616|t| bound/touch_hull/vertex/inside/exact | warped | ray | today | - | 24 | 24 | 0 | 14 | 1 | 13 | 0 | 0 | 0 / 0 | 0 | 13 / 0 (1.821) | 1.66e-14 |
+W616|t| bound/touch_hull/vertex/inside/near | warped | line | flight2x_forced | - | 24 | 24 | 0 | 14 | 0 | 12 | 2 | 0 | 0 / 0 | 0 | 5 / 0 (1.325) | 4.51e-11 |
+W616|t| bound/touch_hull/vertex/inside/near | warped | line | today | - | 24 | 24 | 0 | 17 | 11 | 4 | 2 | 0 | 0 / 0 | 0 | 3 / 0 (1.325) | 4.51e-11 |
+W616|t| bound/touch_hull/vertex/inside/near | warped | ray | flight2x_forced | - | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|t| bound/touch_hull/vertex/inside/near | warped | ray | today | - | 24 | 24 | 0 | 13 | 11 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.07e-11 |
+W616|t| run/apex | warped | line | flight2x_forced | - | 960 | 960 | 0 | 118 | 0 | 0 | 118 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.84e-11 |
+W616|t| run/apex | warped | line | today | - | 960 | 960 | 0 | 600 | 546 | 1 | 53 | 412 | 0 / 0 | 0 | 0 / 0 (0) | 4.49e-11 |
+W616|t| run/apex | warped | ray | flight2x_forced | - | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.66e-16 |
+W616|t| run/apex | warped | ray | today | - | 960 | 960 | 0 | 574 | 546 | 1 | 27 | 412 | 0 / 0 | 0 | 0 / 0 (0) | 5.3e-11 |
+W616|t| run/apex | planar | line | flight2x_forced | - | 240 | 240 | 0 | 92 | 0 | 0 | 92 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.69e-07 |
+W616|t| run/apex | planar | line | today | - | 240 | 240 | 0 | 118 | 1 | 3 | 114 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.48e-06 |
+W616|t| run/apex | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/apex | planar | ray | today | - | 240 | 240 | 0 | 63 | 1 | 3 | 59 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.65e-06 |
+W616|t| run/edge | warped | line | flight2x_forced | - | 720 | 720 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.98e-14 |
+W616|t| run/edge | warped | line | today | - | 720 | 720 | 0 | 204 | 204 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.42e-14 |
+W616|t| run/edge | warped | ray | flight2x_forced | - | 720 | 720 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/edge | warped | ray | today | - | 720 | 720 | 0 | 204 | 204 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.42e-14 |
+W616|t| run/edge | planar | line | flight2x_forced | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.44e-14 |
+W616|t| run/edge | planar | line | today | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.51e-14 |
+W616|t| run/edge | planar | ray | flight2x_forced | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/edge | planar | ray | today | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.33e-14 |
+W616|t| run/limit | warped | line | flight2x_forced | - | 960 | 960 | 0 | 139 | 0 | 0 | 126 | 16 | 0 / 0 | 0 | 0 / 0 (0) | 1.05e-10 |
+W616|t| run/limit | warped | line | today | - | 960 | 960 | 0 | 704 | 620 | 3 | 74 | 511 | 0 / 0 | 0 | 0 / 0 (0) | 2.46e-11 |
+W616|t| run/limit | warped | ray | flight2x_forced | - | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| run/limit | warped | ray | today | - | 960 | 960 | 0 | 683 | 620 | 3 | 54 | 510 | 0 / 0 | 0 | 0 / 0 (0) | 1.41e-11 |
+W616|t| run/limit | planar | line | flight2x_forced | - | 240 | 240 | 0 | 94 | 0 | 0 | 94 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-06 |
+W616|t| run/limit | planar | line | today | - | 240 | 240 | 0 | 122 | 2 | 2 | 118 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-06 |
+W616|t| run/limit | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/limit | planar | ray | today | - | 240 | 240 | 0 | 95 | 2 | 2 | 91 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.36e-06 |
+W616|t| run/parallel | warped | line | flight2x_forced | - | 960 | 944 | 16 | 107 | 0 | 0 | 107 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.83e-11 |
+W616|t| run/parallel | warped | line | today | - | 960 | 944 | 16 | 260 | 139 | 0 | 121 | 123 | 0 / 0 | 0 | 0 / 0 (0) | 3.97e-11 |
+W616|t| run/parallel | warped | ray | flight2x_forced | - | 960 | 944 | 16 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/parallel | warped | ray | today | - | 960 | 944 | 16 | 237 | 139 | 0 | 98 | 123 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-11 |
+W616|t| run/parallel | planar | line | flight2x_forced | - | 240 | 240 | 0 | 61 | 0 | 0 | 61 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.9e-07 |
+W616|t| run/parallel | planar | line | today | - | 240 | 240 | 0 | 76 | 2 | 4 | 70 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.18e-07 |
+W616|t| run/parallel | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/parallel | planar | ray | today | - | 240 | 240 | 0 | 42 | 2 | 4 | 36 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.19e-07 |
+W616|t| run/scatter | warped | line | flight2x_forced | - | 960 | 960 | 0 | 18 | 0 | 0 | 18 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.44e-12 |
+W616|t| run/scatter | warped | line | today | - | 960 | 960 | 0 | 382 | 323 | 0 | 58 | 226 | 0 / 0 | 0 | 0 / 0 (0) | 5.98e-12 |
+W616|t| run/scatter | warped | ray | flight2x_forced | - | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/scatter | warped | ray | today | - | 960 | 960 | 0 | 373 | 323 | 0 | 49 | 226 | 0 / 0 | 0 | 0 / 0 (0) | 5.98e-12 |
+W616|t| run/scatter | planar | line | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.8e-14 |
+W616|t| run/scatter | planar | line | today | - | 240 | 239 | 1 | 16 | 0 | 5 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.29e-10 |
+W616|t| run/scatter | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| run/scatter | planar | ray | today | - | 240 | 239 | 1 | 16 | 0 | 5 | 11 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.29e-10 |
+W616|t| run/spoke | warped | line | flight2x_forced | - | 960 | 940 | 20 | 296 | 0 | 14 | 282 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.55e-05 |
+W616|t| run/spoke | warped | line | today | - | 960 | 940 | 20 | 469 | 261 | 7 | 201 | 190 | 0 / 0 | 0 | 0 / 0 (0) | 1.55e-05 |
+W616|t| run/spoke | warped | ray | flight2x_forced | - | 960 | 939 | 21 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| run/spoke | warped | ray | today | - | 960 | 939 | 21 | 376 | 261 | 0 | 115 | 191 | 0 / 0 | 0 | 0 / 0 (0) | 8.13e-06 |
+W616|t| run/spoke | planar | line | flight2x_forced | - | 240 | 240 | 0 | 94 | 0 | 0 | 94 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.69e-05 |
+W616|t| run/spoke | planar | line | today | - | 240 | 240 | 0 | 117 | 0 | 6 | 111 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.89e-06 |
+W616|t| run/spoke | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/spoke | planar | ray | today | - | 240 | 240 | 0 | 60 | 0 | 6 | 54 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.98e-06 |
+W616|t| run/start_apex | warped | line | flight2x_forced | - | 960 | 960 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.44e-13 |
+W616|t| run/start_apex | warped | line | today | - | 960 | 960 | 0 | 778 | 768 | 0 | 8 | 368 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-12 |
+W616|t| run/start_apex | warped | ray | flight2x_forced | - | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_apex | warped | ray | today | - | 960 | 960 | 0 | 779 | 768 | 0 | 9 | 368 | 0 / 0 | 0 | 0 / 0 (0) | 9.27e-13 |
+W616|t| run/start_apex | planar | line | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.44e-14 |
+W616|t| run/start_apex | planar | line | today | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.35e-14 |
+W616|t| run/start_apex | planar | ray | flight2x_forced | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_apex | planar | ray | today | - | 240 | 240 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.55e-15 |
+W616|t| run/start_edge | warped | line | flight2x_forced | - | 720 | 720 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.11e-14 |
+W616|t| run/start_edge | warped | line | today | - | 720 | 720 | 0 | 604 | 604 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.02e-14 |
+W616|t| run/start_edge | warped | ray | flight2x_forced | - | 720 | 720 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_edge | warped | ray | today | - | 720 | 720 | 0 | 604 | 604 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_edge | planar | line | flight2x_forced | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.09e-14 |
+W616|t| run/start_edge | planar | line | today | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.09e-14 |
+W616|t| run/start_edge | planar | ray | flight2x_forced | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|t| run/start_edge | planar | ray | today | - | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_spoke | warped | line | flight2x_forced | - | 960 | 942 | 18 | 25 | 0 | 0 | 25 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-10 |
+W616|t| run/start_spoke | warped | line | today | - | 960 | 942 | 18 | 326 | 32 | 62 | 232 | 10 | 0 / 0 | 0 | 0 / 0 (0) | 5e-10 |
+W616|t| run/start_spoke | warped | ray | flight2x_forced | - | 960 | 942 | 18 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| run/start_spoke | warped | ray | today | - | 960 | 942 | 18 | 317 | 32 | 62 | 223 | 10 | 0 / 0 | 0 | 0 / 0 (0) | 5e-10 |
+W616|t| run/start_spoke | planar | line | flight2x_forced | - | 240 | 239 | 1 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.42e-14 |
+W616|t| run/start_spoke | planar | line | today | - | 240 | 239 | 1 | 10 | 0 | 8 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.91e-11 |
+W616|t| run/start_spoke | planar | ray | flight2x_forced | - | 240 | 239 | 1 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/start_spoke | planar | ray | today | - | 240 | 239 | 1 | 10 | 0 | 8 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.91e-11 |
+W616|t| run/touch | warped | line | flight2x_forced | - | 960 | 959 | 1 | 136 | 0 | 0 | 136 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.39e-11 |
+W616|t| run/touch | warped | line | today | - | 960 | 959 | 1 | 684 | 636 | 2 | 46 | 462 | 0 / 0 | 0 | 0 / 0 (0) | 1.22e-11 |
+W616|t| run/touch | warped | ray | flight2x_forced | - | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|t| run/touch | warped | ray | today | - | 960 | 960 | 0 | 659 | 637 | 2 | 20 | 461 | 0 / 0 | 0 | 0 / 0 (0) | 6.89e-12 |
+W616|t| run/triplane | warped | line | flight2x_forced | - | 959 | 959 | 0 | 492 | 0 | 0 | 492 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.9e-06 |
+W616|t| run/triplane | warped | line | today | - | 959 | 959 | 0 | 664 | 17 | 0 | 647 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.86e-06 |
+W616|t| run/triplane | warped | ray | flight2x_forced | - | 959 | 959 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/triplane | warped | ray | today | - | 959 | 959 | 0 | 582 | 17 | 0 | 565 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.21e-06 |
+W616|t| run/triplane | planar | line | flight2x_forced | - | 238 | 238 | 0 | 74 | 0 | 0 | 74 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.18e-07 |
+W616|t| run/triplane | planar | line | today | - | 238 | 238 | 0 | 101 | 2 | 4 | 95 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.47e-06 |
+W616|t| run/triplane | planar | ray | flight2x_forced | - | 238 | 238 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|t| run/triplane | planar | ray | today | - | 238 | 238 | 0 | 64 | 2 | 4 | 58 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.39e-06 |
+W616|tk| kind | reference | walk | same line | dumped | judged | skipped | failing | lost | wrong cell | chord | repeated | ends / enters mid-face | no face | short: part / whole (most) | largest error |
+W616|tk| bound/audit | line | flight2x_forced | 4301 | 8640 | 8622 | 18 | 1425 | 0 | 0 | 1425 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.95e-08 |
+W616|tk| bound/audit | line | today | 4301 | 8640 | 8622 | 18 | 4690 | 2182 | 586 | 1921 | 576 | 0 / 0 | 0 | 0 / 0 (0) | 0.874 |
+W616|tk| bound/audit | ray | flight2x_forced | 4301 | 8640 | 8622 | 18 | 83 | 0 | 0 | 83 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| bound/audit | ray | today | 4301 | 8640 | 8622 | 18 | 4617 | 2182 | 586 | 1847 | 575 | 0 / 0 | 0 | 0 / 0 (0) | 0.874 |
+W616|tk| bound/enter_outside/apex/aim | line | flight2x_forced | 32 | 180 | 180 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.15e-13 |
+W616|tk| bound/enter_outside/apex/aim | line | today | 32 | 180 | 180 | 0 | 4 | 3 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (1.068) | 1.15e-13 |
+W616|tk| bound/enter_outside/apex/aim | ray | flight2x_forced | 32 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/enter_outside/apex/aim | ray | today | 32 | 180 | 180 | 0 | 4 | 3 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (1.068) | 2.5e-14 |
+W616|tk| bound/enter_outside/apex/graze | line | flight2x_forced | 20 | 180 | 180 | 0 | 26 | 0 | 0 | 20 | 0 | 4 / 2 | 0 | 4 / 0 (2.152e-07) | 2.15e-07 |
+W616|tk| bound/enter_outside/apex/graze | line | today | 20 | 180 | 180 | 0 | 37 | 13 | 2 | 22 | 0 | 0 / 0 | 0 | 4 / 0 (2.152e-07) | 2.15e-07 |
+W616|tk| bound/enter_outside/apex/graze | ray | flight2x_forced | 20 | 180 | 180 | 0 | 6 | 0 | 0 | 0 | 0 | 4 / 2 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/enter_outside/apex/graze | ray | today | 20 | 180 | 180 | 0 | 20 | 13 | 2 | 5 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-10 |
+W616|tk| bound/enter_outside/edge/aim | line | flight2x_forced | 14 | 180 | 180 | 0 | 24 | 0 | 0 | 24 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 2e-13 |
+W616|tk| bound/enter_outside/edge/aim | line | today | 14 | 180 | 180 | 0 | 37 | 16 | 0 | 21 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 2e-13 |
+W616|tk| bound/enter_outside/edge/aim | ray | flight2x_forced | 14 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/enter_outside/edge/aim | ray | today | 14 | 180 | 180 | 0 | 16 | 16 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.91e-14 |
+W616|tk| bound/enter_outside/edge/graze | line | flight2x_forced | 17 | 180 | 180 | 0 | 12 | 0 | 0 | 12 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 1.47e-12 |
+W616|tk| bound/enter_outside/edge/graze | line | today | 17 | 180 | 180 | 0 | 24 | 13 | 0 | 11 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 7.69e-12 |
+W616|tk| bound/enter_outside/edge/graze | ray | flight2x_forced | 17 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|tk| bound/enter_outside/edge/graze | ray | today | 17 | 180 | 180 | 0 | 14 | 13 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.17e-12 |
+W616|tk| bound/enter_outside/face/aim | line | flight2x_forced | 26 | 180 | 180 | 0 | 3 | 0 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-13 |
+W616|tk| bound/enter_outside/face/aim | line | today | 26 | 180 | 180 | 0 | 3 | 0 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-13 |
+W616|tk| bound/enter_outside/face/aim | ray | flight2x_forced | 26 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/enter_outside/face/aim | ray | today | 26 | 180 | 180 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.28e-14 |
+W616|tk| bound/enter_outside/face/graze | line | flight2x_forced | 14 | 180 | 180 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.14e-13 |
+W616|tk| bound/enter_outside/face/graze | line | today | 14 | 180 | 180 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-13 |
+W616|tk| bound/enter_outside/face/graze | ray | flight2x_forced | 14 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/enter_outside/face/graze | ray | today | 14 | 180 | 180 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.82e-14 |
+W616|tk| bound/enter_outside/vertex/aim | line | flight2x_forced | 11 | 180 | 180 | 0 | 29 | 0 | 0 | 29 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 4.65e-14 |
+W616|tk| bound/enter_outside/vertex/aim | line | today | 11 | 180 | 180 | 0 | 42 | 25 | 0 | 17 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.66e-14 |
+W616|tk| bound/enter_outside/vertex/aim | ray | flight2x_forced | 11 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/enter_outside/vertex/aim | ray | today | 11 | 180 | 180 | 0 | 25 | 25 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.15e-14 |
+W616|tk| bound/enter_outside/vertex/graze | line | flight2x_forced | 8 | 180 | 180 | 0 | 17 | 0 | 0 | 17 | 3 | 0 / 0 | 0 | 0 / 0 (0) | 4.5e-14 |
+W616|tk| bound/enter_outside/vertex/graze | line | today | 8 | 180 | 180 | 0 | 34 | 23 | 0 | 11 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 4.5e-14 |
+W616|tk| bound/enter_outside/vertex/graze | ray | flight2x_forced | 8 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.11e-16 |
+W616|tk| bound/enter_outside/vertex/graze | ray | today | 8 | 180 | 180 | 0 | 23 | 23 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.65e-14 |
+W616|tk| bound/gate | line | flight2x_forced | 38 | 120 | 120 | 0 | 10 | 0 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.33e-15 |
+W616|tk| bound/gate | line | today | 38 | 120 | 120 | 0 | 86 | 62 | 8 | 16 | 6 | 0 / 0 | 0 | 0 / 32 (1.697) | 1.11e-13 |
+W616|tk| bound/gate | ray | flight2x_forced | 38 | 120 | 120 | 0 | 10 | 0 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/gate | ray | today | 38 | 120 | 120 | 0 | 86 | 62 | 8 | 16 | 6 | 0 / 0 | 0 | 0 / 32 (1.697) | 1.11e-13 |
+W616|tk| bound/in_face/start | line | flight2x_forced | 53 | 156 | 156 | 0 | 68 | 0 | 0 | 2 | 0 | 39 / 34 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/start | line | today | 53 | 156 | 156 | 0 | 56 | 46 | 10 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/start | ray | flight2x_forced | 53 | 156 | 156 | 0 | 68 | 0 | 0 | 2 | 0 | 39 / 34 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/start | ray | today | 53 | 156 | 156 | 0 | 56 | 46 | 10 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/through | line | flight2x_forced | 57 | 156 | 156 | 0 | 120 | 0 | 0 | 12 | 0 | 70 / 56 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/through | line | today | 57 | 156 | 156 | 0 | 79 | 35 | 44 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/through | ray | flight2x_forced | 57 | 156 | 156 | 0 | 120 | 0 | 0 | 12 | 0 | 70 / 56 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/in_face/through | ray | today | 57 | 156 | 156 | 0 | 79 | 35 | 44 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/reflect/apex | line | flight2x_forced | 34 | 180 | 180 | 0 | 4 | 0 | 0 | 4 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.29 |
+W616|tk| bound/reflect/apex | line | today | 34 | 180 | 180 | 0 | 17 | 13 | 1 | 3 | 0 | 0 / 0 | 0 | 0 / 1 (0.125) | 1.29 |
+W616|tk| bound/reflect/apex | ray | flight2x_forced | 34 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.66e-16 |
+W616|tk| bound/reflect/apex | ray | today | 34 | 180 | 180 | 0 | 14 | 13 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (0.125) | 4.08e-14 |
+W616|tk| bound/reflect/edge | line | flight2x_forced | 30 | 180 | 180 | 0 | 7 | 0 | 0 | 4 | 1 | 0 / 0 | 2 | 0 / 0 (0) | 2.69e-12 |
+W616|tk| bound/reflect/edge | line | today | 30 | 180 | 180 | 0 | 54 | 47 | 1 | 4 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 1.76e-12 |
+W616|tk| bound/reflect/edge | ray | flight2x_forced | 30 | 180 | 180 | 0 | 3 | 0 | 0 | 0 | 1 | 0 / 0 | 2 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/reflect/edge | ray | today | 30 | 180 | 180 | 0 | 52 | 48 | 1 | 1 | 2 | 0 / 0 | 0 | 0 / 0 (0) | 9.3e-13 |
+W616|tk| bound/reflect/face | line | flight2x_forced | 40 | 180 | 180 | 0 | 2 | 0 | 0 | 1 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 1.94e-13 |
+W616|tk| bound/reflect/face | line | today | 40 | 180 | 180 | 0 | 16 | 14 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.6515) | 5.31e-14 |
+W616|tk| bound/reflect/face | ray | flight2x_forced | 40 | 180 | 180 | 0 | 1 | 0 | 0 | 0 | 1 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/reflect/face | ray | today | 40 | 180 | 180 | 0 | 16 | 14 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.6515) | 3.4e-14 |
+W616|tk| bound/reflect/vertex | line | flight2x_forced | 41 | 180 | 180 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-12 |
+W616|tk| bound/reflect/vertex | line | today | 41 | 180 | 180 | 0 | 98 | 94 | 1 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.33e-12 |
+W616|tk| bound/reflect/vertex | ray | flight2x_forced | 41 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/reflect/vertex | ray | today | 41 | 180 | 180 | 0 | 96 | 94 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.53e-13 |
+W616|tk| bound/start_boundary/apex/in | line | flight2x_forced | 39 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.32e-14 |
+W616|tk| bound/start_boundary/apex/in | line | today | 39 | 180 | 180 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.62e-13 |
+W616|tk| bound/start_boundary/apex/in | ray | flight2x_forced | 39 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.33e-16 |
+W616|tk| bound/start_boundary/apex/in | ray | today | 39 | 180 | 180 | 0 | 2 | 2 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.9e-14 |
+W616|tk| bound/start_boundary/apex/out | line | flight2x_forced | 21 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/apex/out | line | today | 21 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/apex/out | ray | flight2x_forced | 21 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/apex/out | ray | today | 21 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/apex/tan | line | flight2x_forced | 65 | 180 | 180 | 0 | 91 | 0 | 9 | 0 | 0 | 54 / 32 | 0 | 1 / 5 (1.338) | 8.55e-15 |
+W616|tk| bound/start_boundary/apex/tan | line | today | 65 | 180 | 180 | 0 | 52 | 43 | 9 | 0 | 0 | 0 / 0 | 0 | 0 / 7 (1.338) | 9.92e-14 |
+W616|tk| bound/start_boundary/apex/tan | ray | flight2x_forced | 65 | 180 | 180 | 0 | 86 | 0 | 4 | 0 | 0 | 54 / 32 | 0 | 0 / 4 (1.338) | 2.22e-16 |
+W616|tk| bound/start_boundary/apex/tan | ray | today | 65 | 180 | 180 | 0 | 52 | 43 | 9 | 0 | 0 | 0 / 0 | 0 | 0 / 7 (1.338) | 1.02e-13 |
+W616|tk| bound/start_boundary/apex/tantilt | line | flight2x_forced | 4 | 180 | 180 | 0 | 3 | 0 | 2 | 1 | 0 | 0 / 0 | 0 | 0 / 2 (0.6559) | 3.02e-14 |
+W616|tk| bound/start_boundary/apex/tantilt | line | today | 4 | 180 | 180 | 0 | 14 | 2 | 11 | 1 | 0 | 0 / 0 | 0 | 0 / 11 (1.138) | 4.53e-14 |
+W616|tk| bound/start_boundary/apex/tantilt | ray | flight2x_forced | 4 | 180 | 180 | 0 | 2 | 0 | 2 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.6559) | 4.44e-16 |
+W616|tk| bound/start_boundary/apex/tantilt | ray | today | 4 | 180 | 180 | 0 | 13 | 2 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 11 (1.138) | 1.51e-14 |
+W616|tk| bound/start_boundary/edge/in | line | flight2x_forced | 15 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.48e-14 |
+W616|tk| bound/start_boundary/edge/in | line | today | 15 | 180 | 180 | 0 | 52 | 52 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.46e-14 |
+W616|tk| bound/start_boundary/edge/in | ray | flight2x_forced | 15 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/start_boundary/edge/in | ray | today | 15 | 180 | 180 | 0 | 52 | 52 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.88e-14 |
+W616|tk| bound/start_boundary/edge/out | line | flight2x_forced | 15 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/edge/out | line | today | 15 | 180 | 180 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/edge/out | ray | flight2x_forced | 15 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/edge/out | ray | today | 15 | 180 | 180 | 0 | 51 | 51 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/edge/tan | line | flight2x_forced | 51 | 180 | 180 | 0 | 58 | 0 | 2 | 4 | 0 | 30 / 35 | 0 | 1 / 0 (0.2657) | 2.31e-14 |
+W616|tk| bound/start_boundary/edge/tan | line | today | 51 | 180 | 180 | 0 | 96 | 90 | 6 | 0 | 0 | 0 / 0 | 0 | 1 / 5 (1.595) | 1.4e-13 |
+W616|tk| bound/start_boundary/edge/tan | ray | flight2x_forced | 51 | 180 | 180 | 0 | 55 | 0 | 0 | 3 | 0 | 30 / 35 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/start_boundary/edge/tan | ray | today | 51 | 180 | 180 | 0 | 96 | 90 | 6 | 0 | 0 | 0 / 0 | 0 | 0 / 5 (1.595) | 1.4e-13 |
+W616|tk| bound/start_boundary/edge/tantilt | line | flight2x_forced | 2 | 180 | 180 | 0 | 1 | 0 | 0 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.02e-14 |
+W616|tk| bound/start_boundary/edge/tantilt | line | today | 2 | 180 | 180 | 0 | 62 | 58 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.9628) | 1.41e-13 |
+W616|tk| bound/start_boundary/edge/tantilt | ray | flight2x_forced | 2 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/start_boundary/edge/tantilt | ray | today | 2 | 180 | 180 | 0 | 62 | 58 | 4 | 0 | 0 | 0 / 0 | 0 | 0 / 2 (0.9628) | 1.38e-13 |
+W616|tk| bound/start_boundary/face/in | line | flight2x_forced | 28 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.51e-14 |
+W616|tk| bound/start_boundary/face/in | line | today | 28 | 180 | 180 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.31e-14 |
+W616|tk| bound/start_boundary/face/in | ray | flight2x_forced | 28 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/start_boundary/face/in | ray | today | 28 | 180 | 180 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.14e-14 |
+W616|tk| bound/start_boundary/face/out | line | flight2x_forced | 8 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/face/out | line | today | 8 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/face/out | ray | flight2x_forced | 8 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/face/out | ray | today | 8 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/face/tan | line | flight2x_forced | 52 | 180 | 180 | 0 | 70 | 0 | 1 | 2 | 0 | 42 / 31 | 0 | 1 / 1 (0.4146) | 0.0707 |
+W616|tk| bound/start_boundary/face/tan | line | today | 52 | 180 | 180 | 0 | 83 | 72 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 11 (1.028) | 0.0707 |
+W616|tk| bound/start_boundary/face/tan | ray | flight2x_forced | 52 | 180 | 180 | 0 | 67 | 0 | 0 | 0 | 0 | 42 / 31 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/start_boundary/face/tan | ray | today | 52 | 180 | 180 | 0 | 83 | 72 | 11 | 0 | 0 | 0 / 0 | 0 | 0 / 10 (1.028) | 0.0652 |
+W616|tk| bound/start_boundary/face/tantilt | line | flight2x_forced | 1 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.79e-14 |
+W616|tk| bound/start_boundary/face/tantilt | line | today | 1 | 180 | 180 | 0 | 13 | 0 | 9 | 4 | 0 | 0 / 0 | 0 | 0 / 7 (1.622) | 4.52e-08 |
+W616|tk| bound/start_boundary/face/tantilt | ray | flight2x_forced | 1 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/start_boundary/face/tantilt | ray | today | 1 | 180 | 180 | 0 | 13 | 0 | 9 | 4 | 0 | 0 / 0 | 0 | 0 / 7 (1.622) | 4.52e-08 |
+W616|tk| bound/start_boundary/vertex/in | line | flight2x_forced | 26 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.3e-14 |
+W616|tk| bound/start_boundary/vertex/in | line | today | 26 | 180 | 180 | 0 | 95 | 95 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.33e-14 |
+W616|tk| bound/start_boundary/vertex/in | ray | flight2x_forced | 26 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/start_boundary/vertex/in | ray | today | 26 | 180 | 180 | 0 | 95 | 95 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.33e-14 |
+W616|tk| bound/start_boundary/vertex/out | line | flight2x_forced | 11 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/vertex/out | line | today | 11 | 180 | 180 | 0 | 101 | 101 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/vertex/out | ray | flight2x_forced | 11 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/vertex/out | ray | today | 11 | 180 | 180 | 0 | 101 | 101 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/start_boundary/vertex/tan | line | flight2x_forced | 47 | 180 | 180 | 0 | 53 | 0 | 3 | 4 | 0 | 25 / 28 | 0 | 0 / 2 (0.692) | 1.35e-13 |
+W616|tk| bound/start_boundary/vertex/tan | line | today | 47 | 180 | 180 | 0 | 101 | 99 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 5 (1.553) | 1.35e-13 |
+W616|tk| bound/start_boundary/vertex/tan | ray | flight2x_forced | 47 | 180 | 180 | 0 | 51 | 0 | 2 | 3 | 0 | 25 / 28 | 0 | 0 / 2 (0.6926) | 1.39e-16 |
+W616|tk| bound/start_boundary/vertex/tan | ray | today | 47 | 180 | 180 | 0 | 100 | 99 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 5 (1.553) | 7.33e-15 |
+W616|tk| bound/start_boundary/vertex/tantilt | line | flight2x_forced | 8 | 180 | 180 | 0 | 2 | 0 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 1 (0.2872) | 3.57e-13 |
+W616|tk| bound/start_boundary/vertex/tantilt | line | today | 8 | 180 | 180 | 0 | 104 | 104 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 3 (0.6987) | 3.58e-13 |
+W616|tk| bound/start_boundary/vertex/tantilt | ray | flight2x_forced | 8 | 180 | 180 | 0 | 1 | 0 | 1 | 0 | 0 | 0 / 0 | 0 | 0 / 1 (0.2872) | 4.44e-16 |
+W616|tk| bound/start_boundary/vertex/tantilt | ray | today | 8 | 180 | 180 | 0 | 104 | 104 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 3 (0.6987) | 9.45e-14 |
+W616|tk| bound/touch_hull/apex/cross/exact | line | flight2x_forced | 180 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/apex/cross/exact | line | today | 180 | 180 | 180 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.34e-14 |
+W616|tk| bound/touch_hull/apex/cross/exact | ray | flight2x_forced | 180 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/apex/cross/exact | ray | today | 180 | 180 | 180 | 0 | 4 | 4 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.34e-14 |
+W616|tk| bound/touch_hull/apex/cross/near | line | flight2x_forced | 12 | 180 | 180 | 0 | 68 | 0 | 0 | 68 | 0 | 0 / 0 | 0 | 9 / 0 (2.153e-08) | 2.33e-08 |
+W616|tk| bound/touch_hull/apex/cross/near | line | today | 12 | 180 | 180 | 0 | 69 | 1 | 0 | 68 | 0 | 0 / 0 | 0 | 9 / 0 (2.153e-08) | 2.33e-08 |
+W616|tk| bound/touch_hull/apex/cross/near | ray | flight2x_forced | 12 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/apex/cross/near | ray | today | 12 | 180 | 180 | 0 | 3 | 1 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.04e-12 |
+W616|tk| bound/touch_hull/apex/enter/exact | line | flight2x_forced | 24 | 24 | 24 | 0 | 11 | 0 | 10 | 1 | 0 | 0 / 0 | 0 | 11 / 0 (1.641) | 0.338 |
+W616|tk| bound/touch_hull/apex/enter/exact | line | today | 24 | 24 | 24 | 0 | 16 | 0 | 13 | 3 | 0 | 0 / 0 | 0 | 16 / 0 (1.197) | 0.383 |
+W616|tk| bound/touch_hull/apex/enter/exact | ray | flight2x_forced | 24 | 24 | 24 | 0 | 11 | 0 | 10 | 1 | 0 | 0 / 0 | 0 | 11 / 0 (1.641) | 0.338 |
+W616|tk| bound/touch_hull/apex/enter/exact | ray | today | 24 | 24 | 24 | 0 | 16 | 0 | 13 | 3 | 0 | 0 / 0 | 0 | 16 / 0 (1.197) | 0.383 |
+W616|tk| bound/touch_hull/apex/enter/near | line | flight2x_forced | 0 | 24 | 24 | 0 | 15 | 0 | 12 | 3 | 0 | 0 / 0 | 0 | 6 / 0 (1.245) | 0.386 |
+W616|tk| bound/touch_hull/apex/enter/near | line | today | 0 | 24 | 24 | 0 | 14 | 0 | 11 | 3 | 0 | 0 / 0 | 0 | 4 / 0 (1.245) | 5.44e-13 |
+W616|tk| bound/touch_hull/apex/enter/near | ray | flight2x_forced | 0 | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/apex/enter/near | ray | today | 0 | 24 | 24 | 0 | 14 | 0 | 9 | 5 | 0 | 0 / 0 | 0 | 4 / 0 (1.523) | 0.386 |
+W616|tk| bound/touch_hull/apex/graze/exact | line | flight2x_forced | 48 | 48 | 48 | 0 | 42 | 0 | 11 | 31 | 0 | 0 / 0 | 0 | 0 / 11 (1.486) | 2.78e-16 |
+W616|tk| bound/touch_hull/apex/graze/exact | line | today | 48 | 48 | 48 | 0 | 42 | 11 | 9 | 22 | 0 | 0 / 0 | 0 | 0 / 9 (1.486) | 1.5e-15 |
+W616|tk| bound/touch_hull/apex/graze/exact | ray | flight2x_forced | 48 | 48 | 48 | 0 | 42 | 0 | 11 | 31 | 0 | 0 / 0 | 0 | 0 / 11 (1.486) | 2.78e-16 |
+W616|tk| bound/touch_hull/apex/graze/exact | ray | today | 48 | 48 | 48 | 0 | 42 | 11 | 9 | 22 | 0 | 0 / 0 | 0 | 0 / 9 (1.486) | 1.5e-15 |
+W616|tk| bound/touch_hull/apex/graze/near | line | flight2x_forced | 10 | 48 | 48 | 0 | 11 | 0 | 5 | 6 | 0 | 0 / 0 | 0 | 0 / 1 (1.059) | 0 |
+W616|tk| bound/touch_hull/apex/graze/near | line | today | 10 | 48 | 48 | 0 | 23 | 13 | 4 | 6 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 0 |
+W616|tk| bound/touch_hull/apex/graze/near | ray | flight2x_forced | 10 | 48 | 48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.08e-16 |
+W616|tk| bound/touch_hull/apex/graze/near | ray | today | 10 | 48 | 48 | 0 | 13 | 13 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.14e-14 |
+W616|tk| bound/touch_hull/apex/inside/exact | line | flight2x_forced | 48 | 48 | 48 | 0 | 18 | 0 | 10 | 8 | 0 | 0 / 0 | 0 | 18 / 0 (1.637) | 1.31 |
+W616|tk| bound/touch_hull/apex/inside/exact | line | today | 48 | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 15 / 0 (1.637) | 1.31 |
+W616|tk| bound/touch_hull/apex/inside/exact | ray | flight2x_forced | 48 | 48 | 48 | 0 | 18 | 0 | 10 | 8 | 0 | 0 / 0 | 0 | 18 / 0 (1.637) | 1.31 |
+W616|tk| bound/touch_hull/apex/inside/exact | ray | today | 48 | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 15 / 0 (1.637) | 1.31 |
+W616|tk| bound/touch_hull/apex/inside/near | line | flight2x_forced | 12 | 48 | 48 | 0 | 17 | 0 | 6 | 11 | 0 | 0 / 0 | 0 | 9 / 0 (1.224) | 1.22 |
+W616|tk| bound/touch_hull/apex/inside/near | line | today | 12 | 48 | 48 | 0 | 15 | 0 | 6 | 9 | 0 | 0 / 0 | 0 | 7 / 0 (1.224) | 1.22 |
+W616|tk| bound/touch_hull/apex/inside/near | ray | flight2x_forced | 12 | 48 | 48 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|tk| bound/touch_hull/apex/inside/near | ray | today | 12 | 48 | 48 | 0 | 11 | 0 | 4 | 7 | 0 | 0 / 0 | 0 | 2 / 0 (1.183) | 0.459 |
+W616|tk| bound/touch_hull/edge/cross/exact | line | flight2x_forced | 179 | 179 | 179 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/edge/cross/exact | line | today | 179 | 179 | 179 | 0 | 9 | 6 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-11 |
+W616|tk| bound/touch_hull/edge/cross/exact | ray | flight2x_forced | 179 | 179 | 179 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/edge/cross/exact | ray | today | 179 | 179 | 179 | 0 | 9 | 6 | 0 | 3 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-11 |
+W616|tk| bound/touch_hull/edge/cross/near | line | flight2x_forced | 19 | 180 | 177 | 3 | 68 | 0 | 2 | 66 | 0 | 0 / 0 | 0 | 5 / 0 (1.335e-08) | 6.36e-07 |
+W616|tk| bound/touch_hull/edge/cross/near | line | today | 19 | 180 | 177 | 3 | 77 | 9 | 2 | 66 | 0 | 0 / 0 | 0 | 5 / 0 (1.335e-08) | 6.36e-07 |
+W616|tk| bound/touch_hull/edge/cross/near | ray | flight2x_forced | 19 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/edge/cross/near | ray | today | 19 | 180 | 180 | 0 | 20 | 10 | 0 | 10 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.68e-10 |
+W616|tk| bound/touch_hull/edge/enter/exact | line | flight2x_forced | 27 | 27 | 27 | 0 | 9 | 0 | 4 | 5 | 0 | 0 / 0 | 0 | 9 / 0 (1.509) | 1.39 |
+W616|tk| bound/touch_hull/edge/enter/exact | line | today | 27 | 27 | 27 | 0 | 12 | 0 | 3 | 9 | 0 | 0 / 0 | 0 | 10 / 0 (1.729) | 0.997 |
+W616|tk| bound/touch_hull/edge/enter/exact | ray | flight2x_forced | 27 | 27 | 27 | 0 | 9 | 0 | 4 | 5 | 0 | 0 / 0 | 0 | 9 / 0 (1.509) | 1.39 |
+W616|tk| bound/touch_hull/edge/enter/exact | ray | today | 27 | 27 | 27 | 0 | 12 | 0 | 3 | 9 | 0 | 0 / 0 | 0 | 10 / 0 (1.729) | 0.997 |
+W616|tk| bound/touch_hull/edge/enter/near | line | flight2x_forced | 3 | 21 | 21 | 0 | 14 | 0 | 5 | 9 | 0 | 0 / 0 | 0 | 5 / 0 (0.719) | 0.337 |
+W616|tk| bound/touch_hull/edge/enter/near | line | today | 3 | 21 | 21 | 0 | 16 | 0 | 4 | 12 | 0 | 0 / 0 | 0 | 5 / 0 (1.712) | 1.5 |
+W616|tk| bound/touch_hull/edge/enter/near | ray | flight2x_forced | 3 | 21 | 21 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/edge/enter/near | ray | today | 3 | 21 | 21 | 0 | 17 | 0 | 5 | 12 | 0 | 0 / 0 | 0 | 5 / 0 (1.712) | 1.5 |
+W616|tk| bound/touch_hull/edge/graze/exact | line | flight2x_forced | 177 | 177 | 177 | 0 | 106 | 0 | 9 | 97 | 0 | 0 / 0 | 0 | 0 / 9 (1.297) | 2.22e-16 |
+W616|tk| bound/touch_hull/edge/graze/exact | line | today | 177 | 177 | 177 | 0 | 106 | 2 | 7 | 97 | 0 | 0 / 0 | 0 | 0 / 7 (1.297) | 0.236 |
+W616|tk| bound/touch_hull/edge/graze/exact | ray | flight2x_forced | 177 | 177 | 177 | 0 | 106 | 0 | 9 | 97 | 0 | 0 / 0 | 0 | 0 / 9 (1.297) | 2.22e-16 |
+W616|tk| bound/touch_hull/edge/graze/exact | ray | today | 177 | 177 | 177 | 0 | 106 | 2 | 7 | 97 | 0 | 0 / 0 | 0 | 0 / 7 (1.297) | 0.236 |
+W616|tk| bound/touch_hull/edge/graze/near | line | flight2x_forced | 15 | 174 | 166 | 8 | 42 | 0 | 9 | 33 | 1 | 0 / 0 | 0 | 0 / 9 (0.6474) | 4.33e-14 |
+W616|tk| bound/touch_hull/edge/graze/near | line | today | 15 | 174 | 166 | 8 | 57 | 27 | 7 | 23 | 0 | 0 / 0 | 0 | 0 / 7 (1.052e-08) | 4.31e-14 |
+W616|tk| bound/touch_hull/edge/graze/near | ray | flight2x_forced | 15 | 174 | 174 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/edge/graze/near | ray | today | 15 | 174 | 174 | 0 | 27 | 27 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.56e-15 |
+W616|tk| bound/touch_hull/edge/inside/exact | line | flight2x_forced | 25 | 25 | 25 | 0 | 14 | 0 | 6 | 8 | 0 | 0 / 0 | 0 | 14 / 0 (0.9238) | 0.87 |
+W616|tk| bound/touch_hull/edge/inside/exact | line | today | 25 | 25 | 25 | 0 | 13 | 0 | 5 | 8 | 0 | 0 / 0 | 0 | 13 / 0 (0.9238) | 0.87 |
+W616|tk| bound/touch_hull/edge/inside/exact | ray | flight2x_forced | 25 | 25 | 25 | 0 | 14 | 0 | 6 | 8 | 0 | 0 / 0 | 0 | 14 / 0 (0.9238) | 0.87 |
+W616|tk| bound/touch_hull/edge/inside/exact | ray | today | 25 | 25 | 25 | 0 | 13 | 0 | 5 | 8 | 0 | 0 / 0 | 0 | 13 / 0 (0.9238) | 0.87 |
+W616|tk| bound/touch_hull/edge/inside/near | line | flight2x_forced | 1 | 26 | 26 | 0 | 18 | 0 | 7 | 11 | 0 | 0 / 0 | 0 | 8 / 0 (1.164) | 1.16 |
+W616|tk| bound/touch_hull/edge/inside/near | line | today | 1 | 26 | 26 | 0 | 18 | 0 | 5 | 13 | 0 | 0 / 0 | 0 | 10 / 0 (1.164) | 1.16 |
+W616|tk| bound/touch_hull/edge/inside/near | ray | flight2x_forced | 1 | 26 | 26 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|tk| bound/touch_hull/edge/inside/near | ray | today | 1 | 26 | 26 | 0 | 12 | 0 | 4 | 8 | 0 | 0 / 0 | 0 | 5 / 0 (0.4793) | 0.389 |
+W616|tk| bound/touch_hull/vertex/cross/exact | line | flight2x_forced | 180 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| bound/touch_hull/vertex/cross/exact | line | today | 180 | 180 | 180 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-14 |
+W616|tk| bound/touch_hull/vertex/cross/exact | ray | flight2x_forced | 180 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| bound/touch_hull/vertex/cross/exact | ray | today | 180 | 180 | 180 | 0 | 5 | 5 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-14 |
+W616|tk| bound/touch_hull/vertex/cross/near | line | flight2x_forced | 18 | 180 | 180 | 0 | 47 | 0 | 4 | 43 | 0 | 0 / 0 | 0 | 2 / 2 (1.117) | 1.2e-08 |
+W616|tk| bound/touch_hull/vertex/cross/near | line | today | 18 | 180 | 180 | 0 | 63 | 24 | 1 | 38 | 0 | 0 / 0 | 0 | 1 / 0 (1.691e-08) | 8.49e-09 |
+W616|tk| bound/touch_hull/vertex/cross/near | ray | flight2x_forced | 18 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| bound/touch_hull/vertex/cross/near | ray | today | 18 | 180 | 180 | 0 | 31 | 24 | 1 | 6 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.65e-12 |
+W616|tk| bound/touch_hull/vertex/enter/exact | line | flight2x_forced | 23 | 23 | 23 | 0 | 16 | 0 | 16 | 0 | 0 | 0 / 0 | 0 | 16 / 0 (1.518) | 2.22e-16 |
+W616|tk| bound/touch_hull/vertex/enter/exact | line | today | 23 | 23 | 23 | 0 | 13 | 3 | 10 | 0 | 0 | 0 / 0 | 0 | 10 / 0 (1.331) | 4.27e-14 |
+W616|tk| bound/touch_hull/vertex/enter/exact | ray | flight2x_forced | 23 | 23 | 23 | 0 | 16 | 0 | 16 | 0 | 0 | 0 / 0 | 0 | 16 / 0 (1.518) | 2.22e-16 |
+W616|tk| bound/touch_hull/vertex/enter/exact | ray | today | 23 | 23 | 23 | 0 | 13 | 3 | 10 | 0 | 0 | 0 / 0 | 0 | 10 / 0 (1.331) | 4.27e-14 |
+W616|tk| bound/touch_hull/vertex/enter/near | line | flight2x_forced | 2 | 24 | 24 | 0 | 17 | 0 | 12 | 5 | 0 | 0 / 0 | 0 | 5 / 0 (1.605) | 5.66e-11 |
+W616|tk| bound/touch_hull/vertex/enter/near | line | today | 2 | 24 | 24 | 0 | 14 | 6 | 7 | 1 | 0 | 0 / 0 | 0 | 3 / 0 (1.605) | 8.41e-11 |
+W616|tk| bound/touch_hull/vertex/enter/near | ray | flight2x_forced | 2 | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/vertex/enter/near | ray | today | 2 | 24 | 24 | 0 | 17 | 6 | 7 | 4 | 0 | 0 / 0 | 0 | 3 / 0 (1.026) | 1.04e-10 |
+W616|tk| bound/touch_hull/vertex/graze/exact | line | flight2x_forced | 180 | 180 | 180 | 0 | 59 | 0 | 0 | 59 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/vertex/graze/exact | line | today | 180 | 180 | 180 | 0 | 59 | 0 | 0 | 59 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.17e-14 |
+W616|tk| bound/touch_hull/vertex/graze/exact | ray | flight2x_forced | 180 | 180 | 180 | 0 | 59 | 0 | 0 | 59 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.22e-16 |
+W616|tk| bound/touch_hull/vertex/graze/exact | ray | today | 180 | 180 | 180 | 0 | 59 | 0 | 0 | 59 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.17e-14 |
+W616|tk| bound/touch_hull/vertex/graze/near | line | flight2x_forced | 15 | 180 | 178 | 2 | 42 | 0 | 7 | 35 | 9 | 0 / 0 | 0 | 0 / 5 (1.331) | 8.39e-14 |
+W616|tk| bound/touch_hull/vertex/graze/near | line | today | 15 | 180 | 178 | 2 | 56 | 36 | 6 | 14 | 2 | 0 / 0 | 0 | 0 / 4 (1.331) | 8.44e-14 |
+W616|tk| bound/touch_hull/vertex/graze/near | ray | flight2x_forced | 15 | 180 | 180 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| bound/touch_hull/vertex/graze/near | ray | today | 15 | 180 | 180 | 0 | 36 | 36 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.55e-16 |
+W616|tk| bound/touch_hull/vertex/inside/exact | line | flight2x_forced | 24 | 24 | 24 | 0 | 15 | 0 | 15 | 0 | 0 | 0 / 0 | 0 | 15 / 0 (1.821) | 1.11e-16 |
+W616|tk| bound/touch_hull/vertex/inside/exact | line | today | 24 | 24 | 24 | 0 | 14 | 1 | 13 | 0 | 0 | 0 / 0 | 0 | 13 / 0 (1.821) | 1.66e-14 |
+W616|tk| bound/touch_hull/vertex/inside/exact | ray | flight2x_forced | 24 | 24 | 24 | 0 | 15 | 0 | 15 | 0 | 0 | 0 / 0 | 0 | 15 / 0 (1.821) | 1.11e-16 |
+W616|tk| bound/touch_hull/vertex/inside/exact | ray | today | 24 | 24 | 24 | 0 | 14 | 1 | 13 | 0 | 0 | 0 / 0 | 0 | 13 / 0 (1.821) | 1.66e-14 |
+W616|tk| bound/touch_hull/vertex/inside/near | line | flight2x_forced | 0 | 24 | 24 | 0 | 14 | 0 | 12 | 2 | 0 | 0 / 0 | 0 | 5 / 0 (1.325) | 4.51e-11 |
+W616|tk| bound/touch_hull/vertex/inside/near | line | today | 0 | 24 | 24 | 0 | 17 | 11 | 4 | 2 | 0 | 0 / 0 | 0 | 3 / 0 (1.325) | 4.51e-11 |
+W616|tk| bound/touch_hull/vertex/inside/near | ray | flight2x_forced | 0 | 24 | 24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-16 |
+W616|tk| bound/touch_hull/vertex/inside/near | ray | today | 0 | 24 | 24 | 0 | 13 | 11 | 1 | 1 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.07e-11 |
+W616|tk| run/apex | line | flight2x_forced | 333 | 1200 | 1200 | 0 | 210 | 0 | 0 | 210 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 9.69e-07 |
+W616|tk| run/apex | line | today | 333 | 1200 | 1200 | 0 | 718 | 547 | 4 | 167 | 412 | 0 / 0 | 0 | 0 / 0 (0) | 3.48e-06 |
+W616|tk| run/apex | ray | flight2x_forced | 333 | 1200 | 1200 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 6.66e-16 |
+W616|tk| run/apex | ray | today | 333 | 1200 | 1200 | 0 | 637 | 547 | 4 | 86 | 412 | 0 / 0 | 0 | 0 / 0 (0) | 3.65e-06 |
+W616|tk| run/edge | line | flight2x_forced | 116 | 900 | 900 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.98e-14 |
+W616|tk| run/edge | line | today | 116 | 900 | 900 | 0 | 204 | 204 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.51e-14 |
+W616|tk| run/edge | ray | flight2x_forced | 116 | 900 | 900 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/edge | ray | today | 116 | 900 | 900 | 0 | 204 | 204 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 5.33e-14 |
+W616|tk| run/limit | line | flight2x_forced | 333 | 1200 | 1200 | 0 | 233 | 0 | 0 | 220 | 16 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-06 |
+W616|tk| run/limit | line | today | 333 | 1200 | 1200 | 0 | 826 | 622 | 5 | 192 | 511 | 0 / 0 | 0 | 0 / 0 (0) | 2.31e-06 |
+W616|tk| run/limit | ray | flight2x_forced | 333 | 1200 | 1200 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| run/limit | ray | today | 333 | 1200 | 1200 | 0 | 778 | 622 | 5 | 145 | 510 | 0 / 0 | 0 | 0 / 0 (0) | 2.36e-06 |
+W616|tk| run/parallel | line | flight2x_forced | 299 | 1200 | 1184 | 16 | 168 | 0 | 0 | 168 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.9e-07 |
+W616|tk| run/parallel | line | today | 299 | 1200 | 1184 | 16 | 336 | 141 | 4 | 191 | 123 | 0 / 0 | 0 | 0 / 0 (0) | 7.18e-07 |
+W616|tk| run/parallel | ray | flight2x_forced | 299 | 1200 | 1184 | 16 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/parallel | ray | today | 299 | 1200 | 1184 | 16 | 279 | 141 | 4 | 134 | 123 | 0 / 0 | 0 | 0 / 0 (0) | 8.19e-07 |
+W616|tk| run/scatter | line | flight2x_forced | 163 | 1200 | 1200 | 0 | 18 | 0 | 0 | 18 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.44e-12 |
+W616|tk| run/scatter | line | today | 163 | 1200 | 1199 | 1 | 398 | 323 | 5 | 69 | 226 | 0 / 0 | 0 | 0 / 0 (0) | 2.29e-10 |
+W616|tk| run/scatter | ray | flight2x_forced | 163 | 1200 | 1200 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/scatter | ray | today | 163 | 1200 | 1199 | 1 | 389 | 323 | 5 | 60 | 226 | 0 / 0 | 0 | 0 / 0 (0) | 2.29e-10 |
+W616|tk| run/spoke | line | flight2x_forced | 379 | 1200 | 1180 | 20 | 390 | 0 | 14 | 376 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.69e-05 |
+W616|tk| run/spoke | line | today | 379 | 1200 | 1180 | 20 | 586 | 261 | 13 | 312 | 190 | 0 / 0 | 0 | 0 / 0 (0) | 1.55e-05 |
+W616|tk| run/spoke | ray | flight2x_forced | 379 | 1200 | 1179 | 21 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| run/spoke | ray | today | 379 | 1200 | 1179 | 21 | 436 | 261 | 6 | 169 | 191 | 0 / 0 | 0 | 0 / 0 (0) | 8.13e-06 |
+W616|tk| run/start_apex | line | flight2x_forced | 380 | 1200 | 1200 | 0 | 2 | 0 | 0 | 2 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 7.44e-13 |
+W616|tk| run/start_apex | line | today | 380 | 1200 | 1200 | 0 | 778 | 768 | 0 | 8 | 368 | 0 / 0 | 0 | 0 / 0 (0) | 1.67e-12 |
+W616|tk| run/start_apex | ray | flight2x_forced | 380 | 1200 | 1200 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/start_apex | ray | today | 380 | 1200 | 1200 | 0 | 779 | 768 | 0 | 9 | 368 | 0 / 0 | 0 | 0 / 0 (0) | 9.27e-13 |
+W616|tk| run/start_edge | line | flight2x_forced | 114 | 900 | 900 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.11e-14 |
+W616|tk| run/start_edge | line | today | 114 | 900 | 900 | 0 | 604 | 604 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 2.09e-14 |
+W616|tk| run/start_edge | ray | flight2x_forced | 114 | 900 | 900 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/start_edge | ray | today | 114 | 900 | 900 | 0 | 604 | 604 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/start_spoke | line | flight2x_forced | 255 | 1200 | 1181 | 19 | 25 | 0 | 0 | 25 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 1.64e-10 |
+W616|tk| run/start_spoke | line | today | 255 | 1200 | 1181 | 19 | 336 | 32 | 70 | 234 | 10 | 0 / 0 | 0 | 0 / 0 (0) | 5e-10 |
+W616|tk| run/start_spoke | ray | flight2x_forced | 255 | 1200 | 1181 | 19 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| run/start_spoke | ray | today | 255 | 1200 | 1181 | 19 | 327 | 32 | 70 | 225 | 10 | 0 / 0 | 0 | 0 / 0 (0) | 5e-10 |
+W616|tk| run/touch | line | flight2x_forced | 284 | 960 | 959 | 1 | 136 | 0 | 0 | 136 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.39e-11 |
+W616|tk| run/touch | line | today | 284 | 960 | 959 | 1 | 684 | 636 | 2 | 46 | 462 | 0 / 0 | 0 | 0 / 0 (0) | 1.22e-11 |
+W616|tk| run/touch | ray | flight2x_forced | 284 | 960 | 960 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 8.88e-16 |
+W616|tk| run/touch | ray | today | 284 | 960 | 960 | 0 | 659 | 637 | 2 | 20 | 461 | 0 / 0 | 0 | 0 / 0 (0) | 6.89e-12 |
+W616|tk| run/triplane | line | flight2x_forced | 222 | 1197 | 1197 | 0 | 566 | 0 | 0 | 566 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.9e-06 |
+W616|tk| run/triplane | line | today | 222 | 1197 | 1197 | 0 | 765 | 19 | 4 | 742 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.86e-06 |
+W616|tk| run/triplane | ray | flight2x_forced | 222 | 1197 | 1197 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 4.44e-16 |
+W616|tk| run/triplane | ray | today | 222 | 1197 | 1197 | 0 | 646 | 19 | 4 | 623 | 0 | 0 / 0 | 0 | 0 / 0 (0) | 3.39e-06 |
+W616|ttot| all | line | flight2x_forced | 9229 | 28693 | 28606 | 87 | 4441 | 0 | 194 | 3803 | 36 | 264 / 218 | 2 | 144 / 48 (1.821) | 1.39 |
+W616|ttot| all | line | today | 9229 | 28693 | 28605 | 88 | 13091 | 7676 | 936 | 4466 | 2894 | 0 / 0 | 0 | 129 / 113 (1.821) | 1.5 |
+W616|ttot| all | ray | flight2x_forced | 9229 | 28693 | 28619 | 74 | 843 | 0 | 90 | 322 | 2 | 264 / 218 | 2 | 83 / 29 (1.821) | 1.39 |
+W616|ttot| all | ray | today | 9229 | 28693 | 28618 | 75 | 12209 | 7679 | 903 | 3614 | 2884 | 0 / 0 | 0 | 96 / 101 (1.821) | 1.5 |
+python3 truth.py $S/$v-first.txt --n-run 10 --n-bound 3 --jobs 5  1310.57s user 3.85s system 276% cpu 7:54.86 total
