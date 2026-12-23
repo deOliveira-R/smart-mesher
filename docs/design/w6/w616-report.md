@@ -234,11 +234,28 @@ length 0 against the original line, which removes 15 flags (a question below). E
 
 ## 7. Pin table
 
-@PINS@
+**No pin moved.** Nothing was blessed.
+
+| Pin | State | Moved | Cause |
+|---|---|---|---|
+| `tools/platform/expected.txt` (macOS rows) | `unchanged` (Linux rows NOT CHECKED locally, `--no-linux`; the GitHub gate checks x86-64) | 0 | none |
+| `docs/design/w6/census-base.txt` | `0 changed row(s)`; compare: **0 differing of 300 keys** | 0 | none |
+| goldens | every golden test passes | 0 | none: no golden holds the new notes of `run` |
+| `rtbench` (`expected_sha256.txt`), `flat` (`flat_golden.rs`), `viewdist` | `unchanged` | 0 | none: no tracker code changed |
+| `tools/intake/manifest.json` | @INTAKE@ | 0 | none |
+
+Local, macOS arm64, at the last merge `9218a48f` plus the document edits of this combine, with `CARGO_PROFILE_DEV_DEBUG=line-tables-only
+CARGO_PROFILE_TEST_DEBUG=line-tables-only CARGO_INCREMENTAL=0`: `tools/bless.sh --check --no-linux all` rc=0,
+`tools/census/census.sh --compare docs/design/w6/census-base.txt` rc=0.
 
 ## 8. Checks
 
-@CHECKS@
+- `cargo fmt --all -- --check` rc=0. `tools/ci/onethread.sh --check` rc=0: 51 packages, 251 filters, 839 of 5,274 runnable
+  tests (the totals comment of `onethread.txt` restated from 837 of 5,271). No row was needed for the new tests.
+- Cloud gate: @GATE@
+- **The exit-cap job was not run and is not needed.** `git diff --stat origin/main -- crates` touches only `sm-cli`,
+  `sm-engine` and one `///` line in `crates/sm-rt/tests/it/graze_accept.rs`: no mesher and no tracker code.
+- `tracker-grazing` is red on GitHub by decision (F27).
 
 ## 9. What the user must decide
 
