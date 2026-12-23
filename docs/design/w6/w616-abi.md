@@ -255,6 +255,10 @@ pub extern "C" fn get_state_abi1() -> ! {
 }
 ```
 
+Small edits that go with it: `mod retired;` in `src/ffi/mod.rs`, `use std::io::Write;` in `retired.rs`, and the
+entry-point rules at the top of `src/ffi/mod.rs` and the first "Robustness" bullet of `DESIGN.md` ("Every entry point
+runs inside `guard`"), which a tombstone does not follow literally: it has its own `catch_unwind` and then aborts.
+
 ### 4.6 Exact text for `DESIGN.md`
 
 Replace the paragraph that begins "ABI version rule:" with:
@@ -269,10 +273,12 @@ Replace the paragraph that begins "ABI version rule:" with:
 > creators `smrt_open` and `smrt_ctx_new`, are exported as `<name>_abi<major>`; `smrt.h` and `smrt.f90` map
 > `<name>` onto it. All of them take the new suffix at every major bump, changed or not. The symbols they had
 > before stay exported as tombstones (`src/ffi/retired.rs`) that read no argument, write a message to stderr and
-> abort: a program built against an older header ends there instead of having the library write past its
-> buffers or return an answer it may not check. Handle creators are included so that such a program ends before
-> it computes anything. `smrt_version` and `smrt_last_error_message` are never renamed. Nothing is checked per
-> call.
+> abort. A function outside this set whose signature or meaning changes at a major bump joins the versioned set
+> at that bump, and its old name becomes a tombstone. Each major bump freezes the outgoing header as
+> `tests/c/abi<old major>/smrt.h`. A program built against an older header ends there instead of having the
+> library write past its buffers or return an answer it may not check. Handle creators are included so that such
+> a program ends before it computes anything. `smrt_version` and `smrt_last_error_message` are never renamed.
+> Nothing is checked per call.
 >
 > Not covered: a binding that declares the structs itself and asks for the suffixed symbol with an old layout;
 > two parts of one program built against different headers that pass structs to each other; struct bytes the
@@ -289,8 +295,9 @@ library ends the process is a retired symbol."
 2. **The header test.** It now reads `export_name` as well as `no_mangle`. It derives the set that must be
    versioned from the signatures (any `*const` or `*mut` to a `Smrt*` struct that is not a handle, plus the two
    creators) and asserts for each: exported as `<name>_abi<SMRT_ABI_VERSION / 10000>`, mapped by a `#define` in
-   `smrt.h`, bound under that name in `smrt.f90`, and a tombstone for every earlier name. A new struct-taking
-   function without a suffix fails.
+   `smrt.h`, bound under that name in `smrt.f90`, and a tombstone for every earlier name. The earlier names come from
+   the frozen headers (`tests/c/abi1/smrt.h`, later `abi2`, ...). A new struct-taking function without a suffix
+   fails, and so does an unsuffixed prototype that differs from the one in the newest frozen header.
 3. **The layout test.** Today it compares Rust with the header, so changing both passes without a version bump.
    Add literal sizes and offsets of the twelve structs beside `assert_eq!(SMRT_ABI_VERSION / 10000, 2)`, so a
    layout change fails until the pin, the major and the suffixes move together.
@@ -300,7 +307,8 @@ library ends the process is a retired symbol."
 ## 6. What no mechanism here protects
 
 * A client that never calls a versioned entry point. It owns no library struct, so there is nothing to overrun;
-  it can only get handles from a Rust host, and the 29 unchanged functions remain compatible.
+  it can only get handles from a Rust host, and the 29 unchanged functions remain compatible as long as their
+  signatures stay (at 2.0 they do; section 4.6 versions one that changes later).
 * A binding written by hand (ctypes, Julia, a private Fortran interface) that asks for `_abi2` symbols but
   declares an old struct. A size argument (i) would catch a size difference; checking `smrt_version()` is the
   binding's duty.
