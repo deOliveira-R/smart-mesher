@@ -5,21 +5,29 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 
 ## Status
 
-**Verdict.** Not zero failures on stages 1 to 3. Stage 1: the compiled rule is the modelled one (0 of 78,379 lines
-differ). Stages 2 and 3: **no line is lost** and no cell is wrong where the judge is exact, but the rule misses the
-chord-sum bound on **111 traces** of the `w615-beavrs-graze` set (it walks the rounded line `fl(o + d)`), has 1 wrong cell
-of the control that the judge should have called ambiguous, and takes repeated zero-length steps in short runs (6 of the
-`rv_graze` lines are bad by that probe's own rule for it). Stage 4: none of the 484 lines today's tracker loses on the
-Kuhn control is lost by the rule, which loses 45 and 107 other lines at the start (candidates against `locate` at
-`tol.linear`). Time: see section 5. Nothing in `crates/` changed; no bound, tolerance or test changed.
+**Verdict.** **Not zero failures on stages 1 to 3.**
+
+* Stage 1: the compiled rule is the modelled one (0 of 78,379 lines differ).
+* Stages 2 and 3: **no line is lost.** The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
+  bound (it walks the rounded line `fl(o + d)`); 1 wrong cell in that set's planar control as counted (by exact
+  arithmetic a chord riding a face); and **pairs of zero-length steps, which those judges count as failures**: 125,717
+  and 153,094 traces in that set (today 6,225 and 65,278), 56,082 and 28,457 lines of the cut task's sets (today 18,957
+  and 8,809), 6 of the `rv_graze` lines.
+* **Unresolved:** 1,336 lines of the mini grazing set where the rule's cell sequence or boundary positions differ from a
+  clear float reference (section 3.1).
+* Stage 4: none of the 484 lines today's tracker loses on the Kuhn control is lost by the rule; it loses 45 and 107 other
+  lines at the start (its candidates against `locate` at `tol.linear`).
+* Stage 3.4 (ordinary rays) and stage 5 (time) are reported in their sections.
+
+Nothing in `crates/` changed; no bound, tolerance or test changed.
 
 | stage | content | state |
 |---|---|---|
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
-| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
+| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | 3.1 and 3.2 done, 3.4 open: 0 lost; zero-length pairs; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
 | 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
-| 5 | timing, c3-standard-8 | open |
+| 5 | timing, c3-standard-8 | open: job `20261223-024934-w616-rust-s5` queued |
 
 ## 1. The compiled rule is the modelled rule
 
@@ -67,11 +75,14 @@ at the shared vertex. The criterion is not changed here. The judge of the Python
 longer than the fan events at the point plus one, so it does not flag such a run; the two criteria differ and that is for
 whoever writes the acceptance test of the library.
 
-`delta 0` of the probe (flat, the control) makes the two walks differ only in how many chords lie in a face.
+The probe also prints a "max winding error" of 1.0 for the rule with 0 wrong-cell chords: that maximum is taken before
+the probe excuses chords whose midpoint is within 1e-7 of a face, so it is such a chord. At `delta 0` (flat, the control)
+the two walks differ only in how many chords lie in a face.
 
 **Allocations** (`alloc.rs`, same job, a counting allocator in a test binary of its own, after one warm-up pass): 3,997
 rays on a 6x6x6 block of warped hexahedra, 41,645 steps of the rule, 36,883 without and 4,762 with an exact stage,
-**0 allocations** in either group. The scratch vectors reach their size in the warm-up.
+**0 allocations** in either group. The warm-up pass counts 15 (local run of the same test), so the counter does count;
+the scratch vectors reach their size there.
 
 ## 3. The mini BEAVRS mesh (2,546,506 faces, 1,008,957 cells, 91,201 non-planar faces)
 
@@ -109,7 +120,16 @@ Command: `... run.sh 3g`, job `20261223-020209-w616-rust-s3g` (1,182 s). 1,377,6
 | planar control (2,050) | today | 2,067 | 65,278 | 104 | 21,782 |
 | | rule | 0 | 153,094 | 0 | **1** |
 
-The ordinary rays of the same harness are in section 3.4.
+The ordinary rays of the same harness are in section 3.4. The today rows are those of `w615-beavrs-graze.md` to the digit
+(40,553 / 6,225 / 37 / 11,886 and 2,067 / 65,278 / 104 / 21,782), so the patch did not change today's walk; the sets of
+section 3.1 and 4 likewise reproduce the cut task's 24,502, 5,670, 484 and 512.
+
+**Zero-length pairs.** First one of the rule, non-planar set: face 44820, start on the apex along spoke 1, tilt 0, start
+[-1.8405049999999998, -1.8799260955541461, 64.48041666666667], direction [-0.006152726855765052, 0.0020520714933367165,
+0.9999789662...], 7 steps, 1 pair, chord sum right. Exactly half of the starts on an
+apex at tilt +-1e-2 carry a pair (8,200 of 16,400, both sets), which looks like the start convention (the cell `locate`
+names is on one side of the face the start lies on) and not like geometry; **open**: I did not split the runs by whether
+they begin at the first step.
 
 **The first chord-sum failure, explained.** Face 46111, start on the midpoint of spoke 1 along bisector 0, tilt 0: the
 traced interval starts at p0 = [-1.88486, -0.6929640625112701, 95.62895833333334], d = [-1.7737732295085688e-5,
@@ -137,6 +157,11 @@ A rule meant to reproduce the chord of `(o, d)` to the bound of these tests cann
 choices (exact predicates on a point and a direction, or a second point farther along the ray so that the relative
 rounding is smaller) are a design decision of the rule and were not tried. No bound was changed.
 
+### 3.4 Ordinary rays
+
+**Open at this commit.** `bash docs/design/w6/w616-flight-rs/run.sh 3o`, job `20261223-023533-w616-rust-s3o`
+(c3d-standard-8), submitted and still in the queue; 1,000,000 rays per family, as `w615-beavrs-graze` ran them.
+
 ## 4. The Kuhn tet control (flat faces, the rule forced on)
 
 Command: `... run.sh 4`, job `20261223-021104-w616-rust-s4` (330 s). Lines of `w615-cut`, both trackers, same judges.
@@ -161,6 +186,28 @@ cell. **This is a failure of the rule's start convention**: the set of candidate
 accepts from. A diagnostic run with the candidate distance at 2e-6 (not the rule, not kept, local) gives 0 lost on all four
 rows, which confirms the cause. The repair to specify is that the candidates are `locate`'s own acceptance set, not a
 second distance test with the same number; it was not built.
+
+## 5. Time
+
+Command (from the checkout root), one job, both sides interleaved, 7 rounds, one thread:
+
+    job submit --profile smart-mesh --profile gate --backend gce --machine c3-standard-8 --retry --time-cap 45 \
+        --worktree . --name w616-rust-s5 -- 'bash docs/design/w6/w616-flight-rs/run.sh 5'
+
+(`gate` adds the disk, the build cache and `tools/cloud/prepare.sh`; it does not change what is timed.) Job
+`20261223-024934-w616-rust-s5`: **open at this commit, waiting for a c3 machine. No timing is claimed.**
+
+**What the measurement is** (`s5.rs`). The mini BEAVRS mesh; generic rays of `w615-cut/mini.rs` (b), and rays that stay
+in cells with planar faces, chosen by walking today's tracker before any timing. Each side walks the same rays to the hull
+or to the limit. The rule's counters are incremented inside the timed pass. The rule's first step includes its fresh
+decision (which cell the line is in), while today's state is made before the clock starts.
+
+**What a prototype's time can say.** It bounds nothing sharply in either direction. Against the prototype: it keeps arrays
+of structures, its own box tree, faces reached through several indirections, an event list sorted per cell, a
+double-double parameter for every crossing and no precomputed face data, where today's tracker has a tuned layout and a
+convex-cell path. In its favour: it has none of the tracker's dispatch (actions, regions, complement, instances,
+`dyn` API). A production rule would be a change inside `sm-rt`; the ratio measured here is an estimate of the cost of the
+*method as written*, not of that change.
 
 ## 6. Where the compiled rule differs from the document, and what had to be written
 

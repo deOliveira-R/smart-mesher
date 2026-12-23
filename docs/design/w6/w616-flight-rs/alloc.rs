@@ -90,6 +90,10 @@ fn w616_allocations_per_step() {
                 }
             }
         }
+        // the warm-up pass is the positive control of the counter: the scratch vectors grow there
+        if !count {
+            println!("W616|alloc|warm-up pass|allocations {}", plain_alloc + exact_alloc);
+        }
         if count {
             println!("W616|alloc|rays {}|steps {steps}|lost {lost}|steps without an exact stage {plain} with {plain_alloc} allocations|steps with an exact stage {exact} with {exact_alloc} allocations", rays.len());
         }
