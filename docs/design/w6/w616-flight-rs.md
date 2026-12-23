@@ -9,8 +9,9 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 
 * Stage 1: the compiled rule is the modelled one (0 of 78,379 lines differ).
 * **The silent losses `w616-bound.md` left in the rule remain in the compiled one** (section 1.1): of the same 78,379
-  lines 2,052 fail against the reference, none with an error; 271 rays end short of their length (76 with none of it) and
-  714 lines that run in a face end in the middle of it.
+  lines 2,052 fail against the reference, none with an error. 271 rays end short of their length (76 with none of it), all
+  on warped meshes; lines that run in a face end (714) or enter (567) in the middle of it, 1,140 lines in all. 475 of the
+  2,052 are on flat meshes with the rule forced on them (181 of the mid-face ends).
 * Stages 2 and 3: **no line is lost** (no line of these sets ends in an error). The rule fails on: **111 traces** of the `w615-beavrs-graze` set over the chord-sum
   bound (the first one is explained: the rule walks the rounded line `fl(o + d)`; the other 110 were not classified); 1 wrong cell in that set's planar control as counted (by exact
   arithmetic a chord riding a face); and **pairs of zero-length steps, which those judges count as failures**: 125,717
@@ -24,20 +25,20 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 * Stage 4: none of the 484 lines today's tracker loses on the Kuhn control is lost by the rule; it loses 45 and 107 other
   lines at the start (its candidates against `locate` at `tol.linear`).
 * Ordinary rays (2,000,000): no failure of either tracker (section 3.4).
-* **Time** (c3, section 5): on correctly drawn ordinary rays the prototype takes **2.25** times today's tracker (rays
-  through a warped face, family F) and **3.32** times (rays from uniform points, family G); **3.55** times on rays that stay
-  in flat cells (medians of 7 rounds, one job). Other c3 jobs gave 3.46 (the review's uniform rays) and 3.97 and 3.75
-  (flat). The 2.70 reported before was of a defective ray set.
+* **Time** (c3, section 5): on correctly drawn ordinary rays the prototype takes **3.32** times today's tracker (rays from
+  uniform points, family G; the review's uniform rays gave 3.46) and **2.25** times (rays through a warped face, family F,
+  where today's side is slower per step); **3.55** times on rays that stay in flat cells (3.97 and 3.75 in two other jobs).
+  Medians of 7 rounds. The 2.70 reported before was of a defective ray set.
 
 Nothing in `crates/` changed; no bound, tolerance or test changed.
 
 | stage | content | state |
 |---|---|---|
-| 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
+| 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ; 2,052 of them fail against the reference, 475 on flat meshes (section 1.1) |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
 | 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost, ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell (section 3.2) |
 | 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
-| 5 | timing, c3-standard-8 | done: ratio to today 2.25 (family F), 3.32 (family G), 3.55 (flat cells) |
+| 5 | timing, c3-standard-8 | done: ratio to today 3.32 (family G), 2.25 (family F), 3.55 (flat cells) |
 
 ## 1. The compiled rule is the modelled rule
 
@@ -100,15 +101,18 @@ The other 43 kinds: enter_outside/apex/aim, enter_outside/edge/aim, enter_outsid
 
 * **The rule returns no error on any of these lines, and it loses track length without saying so.** 271 lines that run in
   no surface end with less length in the mesh than they have (195 part of it, 76 the whole chord, up to 1.85 where the
-  mesh is 2 wide), and 714 lines that run in a face end in the middle of it (567 enter there). These are the classes of
+  mesh is 2 wide), all on warped meshes. 1,140 lines that run in a face end (714) or enter (567) in the middle of it, 141
+  of them both; 181 of the ends and 127 of the entries are on flat meshes. These are the classes of
   `w616-bound.md` section 8 (a visit of length 0 at a hull point; a line running in a face; mirrored rays on warped
   faces; a ray that leaves at its start: 10 of the failing lines). That task judged 619,814 lines of the same generators
   at 100 per case and found 57,399 failing; the numbers here are of the dump's 8 per case, so a zero in a row is not a result.
-* **Flat meshes (warp 0), 475 of the 2,052.** Here the rule is forced on a mesh the tracker would not give it to, and
-  that task's full run did not include warp 0. The `audit` and `gate` failures are only of this kind (83 and 10, "chord
-  off": in the first of each, a change of cell at no critical point of a line that runs in a face). In the first planar
-  `touch_hull` graze failure the line is never inside and the walk travels 0.32 outside before ending, where the judge
-  wants it to end at once: no track length is involved. I looked at the first line of each only.
+* **Flat meshes (warp 0), 475 of the 2,052.** Here the rule is forced on a mesh the tracker would not give it to. That
+  task ran warp 0 too, with the same rule name (`w616-bound.md` section 4d, `results/w616-bound-warp0.md`; 40 per case):
+  the `audit` and `gate` rows agree exactly with its (83 of 1,728 and 10 of 24, all "chord off": a change of cell at no
+  critical point of a line that runs in a face), and it too finds `graze, exact` rays ended at the point on flat meshes
+  (421 there; 83 of the `touch_hull` lines here).
+* As a check of the wiring: on warped meshes 652 of the 2,487 judged `touch_hull` exact lines fail (26%); that task's
+  full run has 23,118 of 93,190 (25%).
 * `skipped` is the judge's (a chord within a factor 2 of its merge threshold, or for `run/*` an ambiguous reference).
 * The mirror of the `reflect` kinds is the Python harness's; the compiled rule has none and only replays the legs.
 
@@ -178,7 +182,7 @@ in the surface, "ambiguous" for one that does):
 | lost / chord sum off | 24,502 / 5 | 0 / 0 | 5,670 / 15 | 0 / 0 |
 | lines with zero-length pairs / longest zero run | 18,957 / 100,000 | 56,082 / 4 | 8,809 / 100,000 | 28,457 / 7 |
 | largest chord-sum error | 9.2e-7 | 1.4e-10 | 5.5e-7 | 2.4e-10 |
-| flicker (A, piece of at most 1e-8, A) | 2,446 | 11,123 | 1,895 | 2,398 |
+| flicker (A, piece of at most 1e-6, A) | 2,446 | 11,123 | 1,895 | 2,398 |
 | reference unresolved (no sequence verdict) | 74,325 | 88,122 | 20,664 | 21,826 |
 | line lies in the surface | 210,721 | 233,076 | 58,638 | 64,004 |
 | cell count differs / cell differs | 12,460 / 1,389 | 14,573 / 1,013 | 2,720 / 31 | 593 / 0 |
@@ -189,10 +193,11 @@ in the surface, "ambiguous" for one that does):
 | failing lines, clear / ambiguous | 39,743 / 35,996 | **1,336** / 18,181 | 39,598 / 12,877 | 0 / 1,709 |
 
 **Which lines have no sequence verdict.** Where the reference is unresolved the judge stops before comparing cells or
+**Which lines have no sequence verdict.** Where the reference is unresolved the judge stops before comparing cells or
 positions: 88,122 lines of the rule's grazing set and 21,826 of its g family have **no sequence verdict at all**. On a line
 in the surface the judge compares but books any failure as ambiguous, because the reference is ambiguous there: 233,076 and
-64,004 lines. The overlap of the two groups is not printed, so the lines with no usable sequence verdict are between
-233,076 and 321,198 of the grazing set (half or more) and between 64,004 and 85,830 of the g family. The unresolved lines of
+64,004 lines. From the counts per kind, the lines in one group or the other (no usable sequence verdict) are between
+233,076 and 243,944 of the grazing set (more than half) and 64,115 of the g family. The unresolved lines of
 the grazing set are mostly `rv along spoke` (13,928 line, 7,571 start), `rv spoke from midpoint` (13,457, 12,352), `rv apex
 tilt +-1e-9` (11,416, 11,358 line; 5,922, 5,925 start) and `probe off 1e-13 / 1e-9`; of the g family, `apex spoke random
 tilt 1e-10` (14,462 line, 7,253 start).
@@ -323,16 +328,19 @@ line is in, while today's state is made before the clock starts.
 
 | set | steps per ray | today, median | rule, median | per step today / rule | ratio of medians | ratio, lowest and highest round |
 |---|---|---|---|---|---|---|
-| family F | 182.06 | 2.537 s (2.227 to 2.570) | 5.694 s (5.564 to 5.834) | 697 / 1,564 ns | **2.25** | 2.22 to 2.50 |
 | family G | 178.14 | 1.806 s (1.743 to 1.870) | 5.993 s (5.934 to 6.066) | 507 / 1,682 ns | **3.32** | 3.24 to 3.43 |
+| family F | 182.06 | 2.537 s (2.227 to 2.570) | 5.694 s (5.564 to 5.834) | 697 / 1,564 ns | **2.25** | 2.22 to 2.50 |
 | flat cells only | 83.27 | 0.711 s (0.693 to 0.730) | 2.529 s (2.521 to 2.560) | 427 / 1,518 ns | **3.55** | 3.48 to 3.66 |
 | cut task's set (defective) | 123.58 | 0.576 s (0.567 to 0.596) | 1.403 s (1.364 to 1.413) | 662 / 1,613 ns | 2.44 | 2.36 to 2.48 |
 
 Time per ray (today / rule): F 126.8 / 284.7 us, G 90.3 / 299.7 us, flat 35.6 / 126.4 us. No ray was lost by either side and
-no track length differs by more than 1e-9.
+no track length differs by more than 1e-9. Step counts, today and rule: equal on F and on the cut task's set; the rule
+took 3 more in 3.56 million on G and 48 more in 1.67 million on the flat set.
 
 **The ratio depends on the ray set and on the job.** The difference between F and G is in today's side (697 against 507 ns
-per step; the rule's two figures are 1,564 and 1,682); **I have not explained it.** Between jobs on the same machine type
+per step; the rule's two figures are 1,564 and 1,682). The cut task's set, also drawn through warped faces, shows the
+same slower today side in both jobs (662 against 427 ns for the flat set here, 529 against 324 before), so it goes with how
+the rays are drawn and not with their order in the job; **the cause is not measured.** Between jobs on the same machine type
 and code, the cut task's set gave 2.70 (job `20261223-024934-w616-rust-s5`) and 2.44 here, and the flat set 3.97 there,
 3.75 in the review's job `20261223-042313-w616-RUSTrev-time` and 3.55 here: each difference is larger than the spread of
 the rounds inside one job. The review's job, with 7,000 rays from uniform points and isotropic directions (like G), gave
@@ -369,8 +377,9 @@ jobs), and no measurement says what a tuned one would take.
   function). The tie order of two crossings at one exact parameter is the order of the perturbed surface.
 * **The fan.** Apex = vertex mean and the area normal with the operations of `sm-rt` `core.rs` `derive`, in the same order.
   Checked: stage 1 asserts the apex bits equal to the Python's on 60 meshes. It was not compared bit for bit with the
-  apexes inside a built `MeshTracker` (they are private); on the cut task's ray set on the mini mesh both walks take the
-  same 869,986 steps (section 3.1).
+  apexes inside a built `MeshTracker` (they are private); on the 20,000 rays of family F on the mini mesh, through 17,932
+  different non-planar faces, both walks take the same 3,641,162 steps and no track length differs by more than 1e-9
+  (section 5).
 * **Own search structures.** Box trees over all faces and over the boundary faces; arrays of structures, not the tracker's
   layout. The start cell is `init_state`'s of today's tracker.
 * **Not implemented** (the harnesses do not ask for them): anything of the tracker but `step` with a distance limit on one
@@ -378,9 +387,8 @@ jobs), and no measurement says what a tuned one would take.
 
 ## 7. Not covered
 
-* The `bound.py` kinds that fail (`w616-bound.md`, `touch_hull`, running in a face ending mid-face, mirrored rays on warped
-  reflective faces, leaving at the start) are in stage 1 as far as the dump's lines go, where the compiled rule does what
-  the model does; they were not run again on the mini BEAVRS mesh, and the mirror is not implemented.
+* The `bound.py` kinds that fail (section 1.1) were judged on the harness geometries only, not run on the mini BEAVRS
+  mesh, and the mirror is not implemented in the compiled rule.
 * That task did not pass its review; the rule is compiled as its document states it.
 * The 110 other chord-sum failures, the 1,336 and 4,587 sequence differences and the boundary-position errors of 2.40 and
   1.32 were not classified line by line.
