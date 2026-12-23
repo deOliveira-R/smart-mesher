@@ -50,7 +50,7 @@ parallel to the line or holding it. The mesh of a dump is built from its own fac
 equal to the Python's); the apex and normal operations are those of `sm-rt` `core.rs` `derive`.
 
 So everything `w616-bound.md` finds about the rule holds for the compiled rule on these lines, including what it still
-fails (section 6).
+fails (section 7; the counts per kind are below).
 
 ## 2. The slanted block
 
@@ -96,19 +96,59 @@ of the cut task. Both trackers run on the uncut mesh.
 
 | set | lines | today: lost / sum off / longest zero run | rule: lost / sum off / longest zero run |
 |---|---|---|---|
-| seeded generic rays | 7,040 intervals, 869,986 steps | 0 / 0 (max error 1.6e-13) | 0 / 0 (max error 3.7e-13), same 869,986 steps |
+| "generic" rays of the cut task (defective draw, below) | 7,040 intervals, 869,986 steps | 0 / 0 (max error 1.6e-13) | 0 / 0 (max error 3.7e-13), same 869,986 steps |
 | grazing | 459,600 | **24,502 / 5 / 100,000** | 0 / 0 / 4 |
 | g family | 411,968 | **5,670 / 15 / 100,000** | 0 / 0 / 7 |
 
 Lines with two or more zero-length steps in a row: grazing 18,957 today and 56,082 for the rule, g family 8,809 and
 28,457. The rule takes more of them, all in short runs (table), where a line passes through an edge or a vertex.
 
-**Cell sequences, not settled.** The sequence judge of that task also counts differences of cell order and of boundary
-position against its float reference: `fail_clear` on the grazing set 39,743 today and 1,336 for the rule, on the g family
-39,598 and 0; `fail_ambiguous` 35,996 and 18,181, 12,877 and 1,709. `w615-cut.md` found these counts not discriminating on
-this mesh. I did not check by exact arithmetic which side is right on the rule's 1,336 lines, so they are not claimed as
-correct; the largest depth of a sample point inside another cell than the rule names is 4.8e-5 (today 3.5e-2). Section
-3.3 gives one cause that can move a boundary of a grazing line by that order.
+**The generic set is not generic.** `w615-cut/mini.rs` (lines 201 to 204, not edited here) uses `SplitMix64::unit()` as if
+it were in [0, 1); it is in [-1, 1). Of its 20,000 seeds 9,991 take the first warped face, 10,052 have z <= -1 (the
+direction is then (0, 0, z), axis-parallel and not of unit length) and 11,677 have a barycentric coordinate below 0 (the
+point is outside its triangle). So the 7,040 intervals are a narrow set, not seeded generic rays; the sequence judge ran on
+3,000 of them. The statement about ordinary rays rests on section 3.4, whose generator is correct.
+
+**All figures of the two grazing sets** (rows `ALL` of job s3mini; "clear" is the judge's word for a line that does not lie
+in the surface, "ambiguous" for one that does):
+
+| figure | grazing, today | grazing, rule | g family, today | g family, rule |
+|---|---|---|---|---|
+| lines | 459,600 | 459,600 | 411,968 | 411,968 |
+| lost / chord sum off | 24,502 / 5 | 0 / 0 | 5,670 / 15 | 0 / 0 |
+| lines with zero-length pairs / longest zero run | 18,957 / 100,000 | 56,082 / 4 | 8,809 / 100,000 | 28,457 / 7 |
+| largest chord-sum error | 9.2e-7 | 1.4e-10 | 5.5e-7 | 2.4e-10 |
+| flicker (A, piece of at most 1e-8, A) | 2,446 | 11,123 | 1,895 | 2,398 |
+| reference unresolved (no sequence verdict) | 74,325 | 88,122 | 20,664 | 21,826 |
+| line lies in the surface | 210,721 | 233,076 | 58,638 | 64,004 |
+| cell count differs / cell differs | 12,460 / 1,389 | 14,573 / 1,013 | 2,720 / 31 | 593 / 0 |
+| of these, within 1e-6 of the right cell / deeper | 9,093 / 4,756 | 10,999 / **4,587** | 2,751 / 0 | 593 / 0 |
+| largest depth | 3.5e-2 | 4.8e-5 | 8.9e-7 | 2.3e-13 |
+| boundary position off / off at 1e-9 | 37,384 / 145,380 | 3,931 / 37,515 | 44,041 / 156,886 | 1,116 / 11,182 |
+| **largest boundary-position error** | 7.2 | **2.40** | 0.225 | **1.32** |
+| failing lines, clear / ambiguous | 39,743 / 35,996 | **1,336** / 18,181 | 39,598 / 12,877 | 0 / 1,709 |
+
+**Which lines have no sequence verdict.** Where the reference is unresolved the judge stops before comparing cells or
+positions: 88,122 lines of the rule's grazing set and 21,826 of its g family have **no sequence verdict at all**. On a line
+in the surface the judge compares but books any failure as ambiguous, because the reference is ambiguous there: 233,076 and
+64,004 lines. The overlap of the two groups is not printed, so the lines with no usable sequence verdict are between
+233,076 and 321,198 of the grazing set (half or more) and between 64,004 and 85,830 of the g family. The unresolved lines of
+the grazing set are mostly `rv along spoke` (13,928 line, 7,571 start), `rv spoke from midpoint` (13,457, 12,352), `rv apex
+tilt +-1e-9` (11,416, 11,358 line; 5,922, 5,925 start) and `probe off 1e-13 / 1e-9`; of the g family, `apex spoke random
+tilt 1e-10` (14,462 line, 7,253 start).
+
+**Not settled, and not claimed as correct.**
+
+* The 1,336 clear failures of the rule on the grazing set: I did not check by exact arithmetic which side is right.
+* The 4,587 sequence differences deeper than 1e-6: `rv apex tilt -1e-6 line` 2,194, `rv apex tilt 1e-6 line` 2,218,
+  `rv along spoke line` 106, `rv spoke from midpoint line` 69. The two tilt kinds have no clear failure, so theirs are on
+  lines in the surface; their depth is up to 3.6e-6 (the midpoint kind up to 4.8e-5).
+* The boundary-position errors of 2.40 (kinds `probe tilt 0e0 off 1e-13` and `rv spoke from midpoint start`) and 1.32 (g
+  family, `apex spoke random tilt 1e-10 line`). Those of the first and third kind are on lines in the surface (neither has a
+  clear failure); for the second I cannot tell from the output. **Nothing here explains them**; section 3.3 gives a shift
+  of the order of 1e-9 and does not.
+* `w615-cut.md` found the sequence counts of this judge not discriminating on this mesh. That is its finding, not a proof
+  that the rule's cells are right.
 
 ### 3.2 The lines of `w615-beavrs-graze`
 
@@ -175,6 +215,10 @@ So the failures of 3.1 and 3.2 are all of constructed grazing lines. The step co
 not look at which steps.
 
 ## 4. The Kuhn tet control (flat faces, the rule forced on)
+
+The jitter of this mesh is not what its name says: `w615-cut/slanted.rs` line 166 writes `2.0 * r.unit() - 1.0` with
+`unit()` in [-1, 1), so a vertex moves by a factor in [-3, 1) times the nominal amplitude, biased to one side. The mesh is
+still a mesh of flat faces and both trackers walk the same one; "jitter 0.1" below is that file's name for it.
 
 Command: `... run.sh 4`, job `20261223-021104-w616-rust-s4` (330 s). Lines of `w615-cut`, both trackers, same judges.
 
