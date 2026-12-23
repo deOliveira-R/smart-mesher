@@ -1,7 +1,13 @@
 //! W6-16 RUST stage 5: the prototype against today's tracker on the mini BEAVRS mesh, one thread, interleaved.
-//! Ray sets: (generic) the seeded rays of `w615-cut/mini.rs` (b), 20,000 drawn; (flat) rays that stay in cells whose faces
-//! are all planar, chosen BEFORE any timing by walking today's tracker (start: mean of the face apexes of a flat cell, seeded
-//! direction; the ray is cut at the last face before a cell that is not flat or at the hull; at least 3 steps).
+//! Ray sets, all chosen before any timing:
+//! (F, G) the ordinary families of `w615-beavrs-graze` with its formulas and seed (`SplitMix64::unit` is in [-1, 1) and is
+//! mapped to [0, 1) where a fraction is meant): F through a random point of a random non-planar interior face, G from a
+//! random point of the bounding box, any direction; 20,000 seeds each.
+//! (cut-task) the rays of `w615-cut/mini.rs` (b) AS THAT FILE DRAWS THEM, kept for comparison only: it uses `unit()` as if in
+//! [0, 1), so half the seeds take face 0, half have z < -1 (direction (0, 0, z), not unit) and barycentrics leave the triangle.
+//! (flat) rays that stay in cells whose faces are all planar, chosen by walking today's tracker (start: mean of the face
+//! apexes of a flat cell, direction from a cube, not isotropic; cut at the last face before a cell that is not flat or at
+//! the hull; at least 3 steps).
 //! Copied into `crates/sm-mesher/tests/it/w616s5.rs` in a checkout only, with the patched `w615cut.rs`.
 use std::path::PathBuf;
 use std::time::Instant;
@@ -166,7 +172,8 @@ fn w616_timing() {
     let surf = Surf::new(m);
     let warped: Vec<u32> = nonplanar.iter().filter(|&&f| m.face_right(FaceIx::new(f)).is_some()).map(|&f| f as u32).collect();
     let mut rng = SplitMix64(0x5713_0000_0000_0001);
-    let mut generic: Vec<Ray> = Vec::new();
+    let mut cut_task: Vec<Ray> = Vec::new();
+    let (mut face0, mut steep, mut outside) = (0u32, 0u32, 0u32);
     for _ in 0..20_000 {
         let f = warped[(rng.unit() * warped.len() as f64) as usize % warped.len()];
         let (u, v) = (0.1 + 0.35 * rng.unit(), 0.1 + 0.35 * rng.unit());
@@ -175,6 +182,9 @@ fn w616_timing() {
         let l = loop_pts(m, FaceIx::new(f as usize));
         let tris = fan(&l);
         let tri = tris[pick % tris.len()];
+        face0 += u32::from(f == warped[0]);
+        steep += u32::from(z <= -1.0);
+        outside += u32::from(u < 0.0 || v < 0.0);
         let w = 1.0 - u - v;
         let pt = [0, 1, 2].map(|k| w * tri[0][k] + u * tri[1][k] + v * tri[2][k]);
         let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
@@ -190,9 +200,63 @@ fn w616_timing() {
             continue;
         }
         for c in h.chunks(2).filter(|c| c[1] - c[0] > 1e-9) {
-            generic.extend(ray(&t, &p, add(pt, d, c[0]), d, f64::INFINITY, &mut sc));
+            cut_task.extend(ray(&t, &p, add(pt, d, c[0]), d, f64::INFINITY, &mut sc));
         }
     }
+    println!("W616|s5|cut-task draw|of 20000 seeds: first face {face0}|z <= -1 {steep}|a barycentric below 0 {outside}");
+    // the families F and G of w615-beavrs-graze (correctly drawn)
+    let interior = &warped;
+    let mut rng = SplitMix64(0x6150_0000_0000_0001);
+    let iso = |rng: &mut SplitMix64| {
+        let (z, ph) = (rng.unit(), (rng.unit() + 1.0) * std::f64::consts::PI);
+        let s = (1.0 - z * z).max(0.0).sqrt();
+        [s * ph.cos(), s * ph.sin(), z]
+    };
+    let at = |rng: &mut SplitMix64, n: usize| ((rng.unit() * 0.5 + 0.5) * n as f64) as usize % n;
+    let mut seeds_f: Vec<(V3, V3)> = Vec::new();
+    let mut picked = std::collections::BTreeSet::new();
+    for _ in 0..20_000 {
+        let f = interior[at(&mut rng, interior.len())] as usize;
+        picked.insert(f);
+        let l = loop_pts(m, FaceIx::new(f));
+        let tris = fan(&l);
+        let tri = tris[at(&mut rng, tris.len())];
+        let (mut u, mut v) = ((rng.unit() + 1.0) * 0.5, (rng.unit() + 1.0) * 0.5);
+        if u + v > 1.0 {
+            (u, v) = (1.0 - u, 1.0 - v);
+        }
+        let w = 1.0 - u - v;
+        seeds_f.push(([0, 1, 2].map(|k| w * tri[0][k] + u * tri[1][k] + v * tri[2][k]), iso(&mut rng)));
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for f in 0..nf {
+        for p in loop_pts(m, FaceIx::new(f)) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    let seeds_g: Vec<(V3, V3)> = (0..20_000).map(|_| ([0, 1, 2].map(|k| lo[k] + (rng.unit() * 0.5 + 0.5) * (hi[k] - lo[k])), iso(&mut rng))).collect();
+    println!("W616|s5|family draw|faces in F {} of 20000 seeds|box {lo:?} {hi:?}", picked.len());
+    let mut family = |name: &str, seeds: &[(V3, V3)]| {
+        let (mut rays, mut skipped) = (Vec::new(), 0u32);
+        for &(pt, d) in seeds {
+            let (h, _) = surf.crossings(pt, d, true);
+            let h: Vec<f64> = h.into_iter().map(|x| x.0).collect();
+            if h.len() % 2 != 0 || h.is_empty() {
+                skipped += 1;
+                continue;
+            }
+            for c in h.chunks(2).filter(|c| c[1] - c[0] > 1e-9) {
+                rays.extend(ray(&t, &p, add(pt, d, c[0]), d, f64::INFINITY, &mut sc));
+            }
+        }
+        println!("W616|s5|family {name}|seeds {}|with odd or no crossings {skipped}|rays {}", seeds.len(), rays.len());
+        rays
+    };
+    let fam_f = family("F", &seeds_f);
+    let fam_g = family("G", &seeds_g);
     // rays that stay in flat cells
     let mut rng = SplitMix64(0x0616_F1A7_0000_0001);
     let mut flats: Vec<Ray> = Vec::new();
@@ -230,8 +294,10 @@ fn w616_timing() {
             flats.extend(ray(&t, &p, centre, d, max * (1.0 - 1e-12), &mut sc));
         }
     }
-    println!("W616|s5|sets|generic {}|flat {} of {tries} tries", generic.len(), flats.len());
-    time_set("generic", &t, &p, &generic, rounds);
+    println!("W616|s5|sets|F {}|G {}|cut-task {}|flat {} of {tries} tries", fam_f.len(), fam_g.len(), cut_task.len(), flats.len());
+    time_set("family F", &t, &p, &fam_f, rounds);
+    time_set("family G", &t, &p, &fam_g, rounds);
+    time_set("cut-task set (defective draw)", &t, &p, &cut_task, rounds);
     if !flats.is_empty() {
         time_set("flat cells only", &t, &p, &flats, rounds);
     }
