@@ -5,6 +5,14 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 
 ## Status
 
+**Verdict.** Not zero failures on stages 1 to 3. Stage 1: the compiled rule is the modelled one (0 of 78,379 lines
+differ). Stages 2 and 3: **no line is lost** and no cell is wrong where the judge is exact, but the rule misses the
+chord-sum bound on **111 traces** of the `w615-beavrs-graze` set (it walks the rounded line `fl(o + d)`), has 1 wrong cell
+of the control that the judge should have called ambiguous, and takes repeated zero-length steps in short runs (6 of the
+`rv_graze` lines are bad by that probe's own rule for it). Stage 4: none of the 484 lines today's tracker loses on the
+Kuhn control is lost by the rule, which loses 45 and 107 other lines at the start (candidates against `locate` at
+`tol.linear`). Time: see section 5. Nothing in `crates/` changed; no bound, tolerance or test changed.
+
 | stage | content | state |
 |---|---|---|
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
@@ -153,3 +161,31 @@ cell. **This is a failure of the rule's start convention**: the set of candidate
 accepts from. A diagnostic run with the candidate distance at 2e-6 (not the rule, not kept, local) gives 0 lost on all four
 rows, which confirms the cause. The repair to specify is that the candidates are `locate`'s own acceptance set, not a
 second distance test with the same number; it was not built.
+
+## 6. Where the compiled rule differs from the document, and what had to be written
+
+* **Perturbation.** The Python's numeric `2^-400 * pert(v)` is not compiled: `eps` is symbolic, every quantity a polynomial
+  in `eps` with exact coefficients, its sign that of the first non-zero one. Stage 1 gives it the Python's `pert(v)` and
+  compares every step; stages 2 to 5 use `pert` from SplitMix64 of the id. It is **not** the simulation of simplicity of
+  today's tracker (`sm_math::sos`), so on an exact zero the two trackers may take different sides.
+* **Exact code written for it** (`flight.rs`, about 200 lines on top of `sm_math::exact`): the `eps` polynomial of an edge
+  sign, the crossing parameter as a quotient in double-double with an error bound, its exact expansion form, comparison by
+  cross-multiplication, and the correctly rounded `fl(s)` (the Python gets it from `float(Fraction)`; `sm_math` has no such
+  function). The tie order of two crossings at one exact parameter is the order of the perturbed surface.
+* **The fan.** Apex = vertex mean and the area normal with the operations of `sm-rt` `core.rs` `derive`, in the same order.
+  Checked: stage 1 asserts the apex bits equal to the Python's on 60 meshes. It was not compared bit for bit with the
+  apexes inside a built `MeshTracker` (they are private); on the generic rays of the mini mesh both walks take the same
+  869,986 steps (section 3.1).
+* **Own search structures.** Box trees over all faces and over the boundary faces; arrays of structures, not the tracker's
+  layout. The start cell is `init_state`'s of today's tracker.
+* **Not implemented** (the harnesses do not ask for them): anything of the tracker but `step` with a distance limit on one
+  mesh: no reflective or periodic action, regions, complement, instances or the C API.
+
+## 7. Not covered
+
+* The `bound.py` kinds that fail (`w616-bound.md`, `touch_hull`, running in a face ending mid-face, mirrored rays on warped
+  reflective faces, leaving at the start) are in stage 1 as far as the dump's lines go, where the compiled rule does what
+  the model does; they were not run again on the mini BEAVRS mesh, and the mirror is not implemented.
+* That task did not pass its review; the rule is compiled as its document states it.
+* The 110 other chord-sum failures and the 1,336 sequence differences were not classified line by line.
+* Meshes: the mini BEAVRS lattice, the slanted block, warped and Kuhn blocks and the harness geometries. No user model.
