@@ -17,7 +17,9 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
   clear float reference (section 3.1).
 * Stage 4: none of the 484 lines today's tracker loses on the Kuhn control is lost by the rule; it loses 45 and 107 other
   lines at the start (its candidates against `locate` at `tol.linear`).
-* Stage 3.4 (ordinary rays) and stage 5 (time) are reported in their sections.
+* Ordinary rays (2,000,000): no failure of either tracker (section 3.4).
+* **Time** (c3, section 5): the prototype takes **2.70** times today's tracker on generic rays and **3.97** times on rays
+  that stay in flat cells (medians of 7 rounds).
 
 Nothing in `crates/` changed; no bound, tolerance or test changed.
 
@@ -25,9 +27,9 @@ Nothing in `crates/` changed; no bound, tolerance or test changed.
 |---|---|---|
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
-| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | 3.1 and 3.2 done, 3.4 open: 0 lost; zero-length pairs; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
+| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost; ordinary rays clean; zero-length pairs; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
 | 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
-| 5 | timing, c3-standard-8 | open: job `20261223-024934-w616-rust-s5` queued |
+| 5 | timing, c3-standard-8 | done: ratio to today 2.70 (generic), 3.97 (flat cells) |
 
 ## 1. The compiled rule is the modelled rule
 
@@ -159,8 +161,18 @@ rounding is smaller) are a design decision of the rule and were not tried. No bo
 
 ### 3.4 Ordinary rays
 
-**Open at this commit.** `bash docs/design/w6/w616-flight-rs/run.sh 3o`, job `20261223-023533-w616-rust-s3o`
-(c3d-standard-8), submitted and still in the queue; 1,000,000 rays per family, as `w615-beavrs-graze` ran them.
+Command: `... run.sh 3o`, job `20261223-023533-w616-rust-s3o` (c3d-standard-8, 942 s). Two families of 1,000,000 seeded rays
+each, the harness's bounds.
+
+| family | tracker | intervals | steps | lost | zero-length pairs | chord sum over bound |
+|---|---|---|---|---|---|---|
+| F, through a point of a non-planar face | today | 1,000,000 | 182,172,308 | 0 | 0 | 0 |
+| | rule | 1,000,000 | 182,172,352 | 0 | 0 | 0 |
+| G, a point of the bounding box | today | 1,000,000 | 177,505,086 | 0 | 0 | 0 |
+| | rule | 1,000,000 | 177,505,130 | 0 | 0 | 0 |
+
+So the failures of 3.1 and 3.2 are all of constructed grazing lines. The step counts differ by 44 in each family; I did
+not look at which steps.
 
 ## 4. The Kuhn tet control (flat faces, the rule forced on)
 
@@ -189,25 +201,44 @@ second distance test with the same number; it was not built.
 
 ## 5. Time
 
-Command (from the checkout root), one job, both sides interleaved, 7 rounds, one thread:
+Command (from the checkout root):
 
     job submit --profile smart-mesh --profile gate --backend gce --machine c3-standard-8 --retry --time-cap 45 \
         --worktree . --name w616-rust-s5 -- 'bash docs/design/w6/w616-flight-rs/run.sh 5'
 
-(`gate` adds the disk, the build cache and `tools/cloud/prepare.sh`; it does not change what is timed.) Job
-`20261223-024934-w616-rust-s5`: **open at this commit, waiting for a c3 machine. No timing is claimed.**
+Job `20261223-024934-w616-rust-s5` (Intel Xeon Platinum 8481C; `gate` adds the disk, the build cache and
+`tools/cloud/prepare.sh`). One job, one thread, 7 rounds with the two sides interleaved and their order alternating.
 
-**What the measurement is** (`s5.rs`). The mini BEAVRS mesh; generic rays of `w615-cut/mini.rs` (b), and rays that stay
-in cells with planar faces, chosen by walking today's tracker before any timing. Each side walks the same rays to the hull
-or to the limit. The rule's counters are incremented inside the timed pass. The rule's first step includes its fresh
-decision (which cell the line is in), while today's state is made before the clock starts.
+**What was measured** (`s5.rs`). The mini BEAVRS mesh. Generic rays of `w615-cut/mini.rs` (b): 7,040 intervals. Flat set:
+20,000 rays that stay in cells with planar faces, chosen by walking today's tracker before any timing. Both sides walk the
+same rays. The rule's counters are incremented inside the timed pass; its first step decides which cell the line is in,
+while today's state is made before the clock starts.
 
-**What a prototype's time can say.** It bounds nothing sharply in either direction. Against the prototype: it keeps arrays
-of structures, its own box tree, faces reached through several indirections, an event list sorted per cell, a
-double-double parameter for every crossing and no precomputed face data, where today's tracker has a tuned layout and a
-convex-cell path. In its favour: it has none of the tracker's dispatch (actions, regions, complement, instances,
-`dyn` API). A production rule would be a change inside `sm-rt`; the ratio measured here is an estimate of the cost of the
-*method as written*, not of that change.
+| set | steps per ray (both) | today, median | rule, median | per step today / rule | ratio of medians | ratio, lowest and highest round |
+|---|---|---|---|---|---|---|
+| generic | 123.58 | 0.460 s (0.415 to 0.490) | 1.243 s (1.094 to 1.287) | 529 / 1,429 ns | **2.70** | 2.55 to 3.09 |
+| flat cells only | 83.27 | 0.539 s (0.534 to 0.606) | 2.137 s (2.099 to 2.258) | 324 / 1,283 ns | **3.97** | 3.72 to 4.05 |
+
+Time per ray: 65.4 and 176.5 us on the generic set, 26.9 and 106.8 us on the flat set. No ray was lost by either side and
+no track length differs by more than 1e-9. (The rule took 48 more steps in 1.67 million on the flat set.)
+
+**Exact fallbacks per step of the rule.** Generic: 24.3 edge signs and 2.01 parameters; order or sign decided exactly
+9.0e-3, rounding done exactly 3.7e-3, edge signs on an exact zero 0, parallel parameters 0. Flat: 22.7 edge signs, 2.00
+parameters, exact stages 0. So on these sets the time is not in the exact arithmetic of the parameters (how often
+`orient3d` itself went past its own filter is not counted).
+
+**What a prototype's time can and cannot say.** It does not bound a production rule from either side. Against the
+prototype: arrays of structures, its own box tree, faces reached through several indirections, an event list made and
+sorted per cell, a double-double parameter for every crossing, no precomputed face data, and on flat cells the full fan
+of edge signs where today's tracker has a path of its own (hence the larger ratio there). For it: none of the tracker's
+dispatch (actions, regions, complement, instances, the `dyn` API) is in it.
+
+**A range, which is judgment and not a measurement.** Generic set: about **1.3 to 2.7** times today's tracker for the rule
+inside `sm-rt`; flat cells: **1.5 to 4** if flat cells run the rule too. The upper ends are what was measured. The lower
+ends assume that a tuned version computes about the edge orientations today's warped path already computes and adds little
+for the order of the crossings; nothing here tests that assumption. The condition of ruling F29 on running the rule in
+every cell of a mixed mesh is therefore not met by the prototype's numbers: at 4 times on flat cells it needs either a
+much better implementation or a flat-cell path.
 
 ## 6. Where the compiled rule differs from the document, and what had to be written
 
