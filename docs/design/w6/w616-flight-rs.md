@@ -9,8 +9,8 @@ is changed. Only public decks and constructed meshes. Sources: `w616-flight-rs/`
 |---|---|---|
 | 1 | compiled rule = the Python `flight2x`, line for line | done: 0 of 78,379 lines differ |
 | 2 | slanted block: `graze_accept.rs` cases, `graze.rs` probe, `rv_graze.rs` | done: 0 lost, 0 chord sums off; 6 of 2,160 `rv_graze` lines carry a repeated zero step |
-| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | open |
-| 4 | Kuhn tet control (flat mesh, rule forced) | open |
+| 3 | mini BEAVRS: cut-task line sets and `w615-beavrs-graze` lines, next to today's tracker | done: 0 lost; 111 chord sums over the bound and 1 wrong cell in the `w615-beavrs-graze` lines (section 3.2) |
+| 4 | Kuhn tet control (flat mesh, rule forced) | done: named set 0 of 46,320 lost; on the `rv` edge lines the rule loses 45 and 107 (section 4) |
 | 5 | timing, c3-standard-8 | open |
 
 ## 1. The compiled rule is the modelled rule
@@ -64,3 +64,92 @@ whoever writes the acceptance test of the library.
 **Allocations** (`alloc.rs`, same job, a counting allocator in a test binary of its own, after one warm-up pass): 3,997
 rays on a 6x6x6 block of warped hexahedra, 41,645 steps of the rule, 36,883 without and 4,762 with an exact stage,
 **0 allocations** in either group. The scratch vectors reach their size in the warm-up.
+
+## 3. The mini BEAVRS mesh (2,546,506 faces, 1,008,957 cells, 91,201 non-planar faces)
+
+### 3.1 The line sets of the cut task
+
+Command: `bash docs/design/w6/w616-flight-rs/run.sh 3`, job `20261223-010006-w616-rust-s3mini` (c3d-standard-8, 2,741 s).
+`patch.py` puts the prototype in the place of the cut mesh in `w615-cut/mini.rs`; lines, references and bounds are those
+of the cut task. Both trackers run on the uncut mesh.
+
+| set | lines | today: lost / sum off / longest zero run | rule: lost / sum off / longest zero run |
+|---|---|---|---|
+| seeded generic rays | 7,040 intervals, 869,986 steps | 0 / 0 (max error 1.6e-13) | 0 / 0 (max error 3.7e-13), same 869,986 steps |
+| grazing | 459,600 | **24,502 / 5 / 100,000** | 0 / 0 / 4 |
+| g family | 411,968 | **5,670 / 15 / 100,000** | 0 / 0 / 7 |
+
+Lines with two or more zero-length steps in a row: grazing 18,957 today and 56,082 for the rule, g family 8,809 and
+28,457. The rule takes more of them, all in short runs (table), where a line passes through an edge or a vertex.
+
+**Cell sequences, not settled.** The sequence judge of that task also counts differences of cell order and of boundary
+position against its float reference: `fail_clear` on the grazing set 39,743 today and 1,336 for the rule, on the g family
+39,598 and 0; `fail_ambiguous` 35,996 and 18,181, 12,877 and 1,709. `w615-cut.md` found these counts not discriminating on
+this mesh. I did not check by exact arithmetic which side is right on the rule's 1,336 lines, so they are not claimed as
+correct; the largest depth of a sample point inside another cell than the rule names is 4.8e-5 (today 3.5e-2). Section
+3.3 gives one cause that can move a boundary of a grazing line by that order.
+
+### 3.2 The lines of `w615-beavrs-graze`
+
+Command: `... run.sh 3g`, job `20261223-020209-w616-rust-s3g` (1,182 s). 1,377,600 traces per set, same references, bounds
+(`256 (steps + 1) eps R` for the chord sum) and judges.
+
+| set | tracker | lost | zero-length pairs | chord sum over bound | wrong cell |
+|---|---|---|---|---|---|
+| non-planar faces (2,050) | today | 40,553 | 6,225 | 37 | 11,886 |
+| | rule | 0 | 125,717 | **111** | 0 |
+| planar control (2,050) | today | 2,067 | 65,278 | 104 | 21,782 |
+| | rule | 0 | 153,094 | 0 | **1** |
+
+The ordinary rays of the same harness are in section 3.4.
+
+**The first chord-sum failure, explained.** Face 46111, start on the midpoint of spoke 1 along bisector 0, tilt 0: the
+traced interval starts at p0 = [-1.88486, -0.6929640625112701, 95.62895833333334], d = [-1.7737732295085688e-5,
+1.7671949661888645e-5, 0.9999999996865375] and leaves the mesh through the side face x = -1.88976 at a grazing angle
+(`|d.n|` = 1.8e-5). The reference chord is 276.247263093347613, the rule's sum 276.247263091775892: short by 1.572e-9, the
+bound there is 8.9e-10. In exact rational arithmetic the line p0 + t d meets x = -1.88976 at length 276.2472630933476 (the
+reference), and the line through p0 and `fl(p0 + d)`, which is the line the rule is defined on (`w615-flight.md` section
+6), meets it at 276.24726309177595 (the rule). **The rule walks a slightly different line:** rounding `o + d` to doubles
+turns the direction by up to half an ulp of `o` over the component, which at a grazing exit moves the exit parameter by
+more than the bound. I did not classify the other 110 lines one by one; the rows with a sum failure are the starts on a
+spoke midpoint at tilt 0 and +-1e-6 along a bisector. Today's tracker works on `(o, d)` and has 37 sum failures of its own
+on this set (with 40,553 lines lost, so the two counts are not over the same lines).
+
+**The wrong cell of the control.** Face 727471, start on the midpoint of spoke 1 along bisector 3, tilt 0, d = [2.21e-17,
+2.82e-18, 1.0] (again `fl(o + d)` = o + (0, 0, 1): the rule's line is exactly vertical). The chord of 3.199 named cell
+342109 has its midpoint [0.5829026332590089, 0.10257249701044434, 45.29903660714296] inside the neighbour 342209 by the
+winding number, but that point is 3e-16 (exact arithmetic) from the plane of their common face 874595: the chord rides the
+face, where either cell is right. The harness should have called it ambiguous (within 1e-9) and did not, because its
+float point-to-triangle distance on that sliver fan triangle gives 2.9e-9. **It stays in the count**; the judge is not
+edited here.
+
+### 3.3 What this says about the line definition
+
+A rule meant to reproduce the chord of `(o, d)` to the bound of these tests cannot take `(o, fl(o + d))` as its line. The
+choices (exact predicates on a point and a direction, or a second point farther along the ray so that the relative
+rounding is smaller) are a design decision of the rule and were not tried. No bound was changed.
+
+## 4. The Kuhn tet control (flat faces, the rule forced on)
+
+Command: `... run.sh 4`, job `20261223-021104-w616-rust-s4` (330 s). Lines of `w615-cut`, both trackers, same judges.
+
+| set | jitter | lines | today: lost / sum off | rule: lost / sum off | rule fails where today does not |
+|---|---|---|---|---|---|
+| g family (the set named: today loses 484) | 0 | 46,320 | 484 / 838 | 0 / 0 | 0 |
+| g family | 0.1 | 46,320 | 512 / 120 | 0 / 0 | 0 |
+| `rv` edge lines | 0 | 42,000 | 236 / 664 | **45** / 0 | 4 |
+| `rv` edge lines | 0.1 | 42,000 | 396 / 83 | **107** / 0 | 28 |
+
+So on the set asked about, the rule, switched on for these flat cells, loses none of the lines today's tracker loses. It
+is not clean on the `rv` edge lines.
+
+**The 45 and 107.** All have the cause `Candidates` and are lost at the first step, all from the family `rv bisector off
+1e-6 start`. First: jitter 0, edge 64-15, o = [-0.777778484884559, -0.4444437373376633, 0.08333333333333333], d =
+[-0.6834861261734085, -0.6834861261734089, -0.2563072973150284]: chord 0.3251295185164603 wanted, nothing returned. The
+start is 1.0000000000352e-6 from the faces of the cell that holds it (38). The `locate` of today's tracker, which gives
+the rule its start cell, names the cell across the face (36), and the rule's candidates are the cells within
+`tol.linear` = 1e-6 of the point, which misses cell 38 by 3.5e-17. The rule then finds itself inside the mesh with no
+cell. **This is a failure of the rule's start convention**: the set of candidates of the rule is not the set `locate`
+accepts from. A diagnostic run with the candidate distance at 2e-6 (not the rule, not kept, local) gives 0 lost on all four
+rows, which confirms the cause. The repair to specify is that the candidates are `locate`'s own acceptance set, not a
+second distance test with the same number; it was not built.
